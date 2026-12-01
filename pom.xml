@@ -105,8 +105,11 @@
                         <executions>
                             <execution>
                                 <id>attach-sources</id>
+                                <phase>package</phase>
                                 <goals>
-                                    <goal>jar</goal>
+<!--                                    <goal>jar</goal>-->
+                                    <!-- 减少deploy文件数，这里由jar改为jar-no-fork -->
+                                    <goal>jar-no-fork</goal>
                                 </goals>
                             </execution>
                         </executions>
@@ -132,6 +135,7 @@
                             </gpgArguments>
                         </configuration>
                     </plugin>
+
                     <!-- 使用sonatype发布插件 -->
                     <plugin>
                         <groupId>org.sonatype.central</groupId>
@@ -143,6 +147,16 @@
                             <autoPublish>true</autoPublish>
                             <waitUntil>PUBLISHED</waitUntil>
                         </configuration>
+                    </plugin>
+
+                    <!-- 删掉这类配置 -->
+                    <plugin>
+                        <artifactId>maven-jar-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <goals><goal>test-jar</goal></goals>
+                            </execution>
+                        </executions>
                     </plugin>
                 </plugins>
             </build>

@@ -41,6 +41,9 @@
         <springdoc.version>2.6.0</springdoc.version>
         <common.io.version>2.11.0</common.io.version>
         <mockito.version>5.2.0</mockito.version>
+
+        <!-- 父 POM：默认不发布 ：为了减少某些需要deploy的starter，这里将全局的发版跳过，需要在指定要发版的starter中在打开 -->
+        <maven.deploy.skip>true</maven.deploy.skip>
     </properties>
 
     <dependencyManagement>
