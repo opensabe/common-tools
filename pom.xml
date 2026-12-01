@@ -171,6 +171,25 @@
                 </repository>
             </distributionManagement>
         </profile>
+
+        <!-- 将测试隔离到单独的profile中 -->
+        <profile>
+            <id>integration-test</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <configuration>
+                            <includes>
+                                <include>**/test/feign/**</include>
+                                <include>**/test/jfr/**</include>
+                            </includes>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
     </profiles>
 
     <reporting>
