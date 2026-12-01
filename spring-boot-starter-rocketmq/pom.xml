@@ -18,10 +18,10 @@
     <packaging>jar</packaging>
 
     <properties>
-        <common-utils.version>1.0.8.10</common-utils.version>
-        <spring-boot-starter-mybatis.version>1.0.8.10</spring-boot-starter-mybatis.version>
-        <common-id-generator.version>1.0.8.10</common-id-generator.version>
-        <spring-boot-starter-redisson.version>1.0.8.10</spring-boot-starter-redisson.version>
+        <common-utils.version>1.0.8.9</common-utils.version>
+        <spring-boot-starter-mybatis.version>1.0.8.9</spring-boot-starter-mybatis.version>
+        <common-id-generator.version>1.0.8.9</common-id-generator.version>
+        <spring-boot-starter-redisson.version>1.0.8.9</spring-boot-starter-redisson.version>
         <!--这个使用我们修改了官方源码自己封装的-->
         <rocketmq-spring-boot-starter.version>2.2.5</rocketmq-spring-boot-starter.version>
         <!-- 1.0.8.10 仅发布rocketmq-starter 这里跳过deploy -->
