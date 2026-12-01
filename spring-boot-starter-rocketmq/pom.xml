@@ -33,6 +33,7 @@
         <dependency>
             <groupId>io.github.opensabe-tech</groupId>
             <artifactId>spring-framework-parent-common</artifactId>
+            <version>${common-utils.version}</version>
         </dependency>
 
 
