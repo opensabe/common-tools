@@ -43,20 +43,24 @@ public class TrailingSlashPathNormalizeEnvironmentPostProcessor implements Envir
     private static final String HEALTH_GROUP_PREFIX = "management.endpoint.health.group.";
     private static final String ADDITIONAL_PATH_SUFFIX = ".additional-path";
 
+    private static final String PATH_MAPPING_COMPACT_PREFIX = compact(PATH_MAPPING_PREFIX);
+    private static final String HEALTH_GROUP_COMPACT_PREFIX = compact(HEALTH_GROUP_PREFIX);
+    private static final String ADDITIONAL_PATH_COMPACT_SUFFIX = compact(ADDITIONAL_PATH_SUFFIX);
+
     @Override
     public void postProcessEnvironment(ConfigurableEnvironment environment, SpringApplication application) {
         Map<String, Object> overrides = new LinkedHashMap<>();
         for (String key : EXACT_KEYS) {
-            maybeNormalize(environment, key, overrides);
+            maybeNormalize(environment, key, null, overrides);
         }
         for (PropertySource<?> propertySource : environment.getPropertySources()) {
             if (!(propertySource instanceof EnumerablePropertySource<?> enumerable)) {
                 continue;
             }
             for (String name : enumerable.getPropertyNames()) {
-                if (name.startsWith(PATH_MAPPING_PREFIX)
-                        || (name.startsWith(HEALTH_GROUP_PREFIX) && name.endsWith(ADDITIONAL_PATH_SUFFIX))) {
-                    maybeNormalize(environment, name, overrides);
+                String canonical = resolveCanonicalKey(name);
+                if (canonical != null) {
+                    maybeNormalize(environment, canonical, name, overrides);
                 }
             }
         }
@@ -65,12 +69,57 @@ public class TrailingSlashPathNormalizeEnvironmentPostProcessor implements Envir
         }
     }
 
+    /**
+     * Map a raw property name (dotted YAML key or env-style {@code MANAGEMENT_...}) to the
+     * canonical dotted key used for overrides, or {@code null} if unrelated.
+     */
+    static String resolveCanonicalKey(String name) {
+        if (name == null || name.isEmpty()) {
+            return null;
+        }
+        if (name.startsWith(PATH_MAPPING_PREFIX)) {
+            return name;
+        }
+        if (name.startsWith(HEALTH_GROUP_PREFIX) && name.endsWith(ADDITIONAL_PATH_SUFFIX)) {
+            return name;
+        }
+        String compacted = compact(name);
+        if (compacted.startsWith(PATH_MAPPING_COMPACT_PREFIX)
+                && compacted.length() > PATH_MAPPING_COMPACT_PREFIX.length()) {
+            return PATH_MAPPING_PREFIX + compacted.substring(PATH_MAPPING_COMPACT_PREFIX.length());
+        }
+        if (compacted.startsWith(HEALTH_GROUP_COMPACT_PREFIX)
+                && compacted.endsWith(ADDITIONAL_PATH_COMPACT_SUFFIX)
+                && compacted.length() > HEALTH_GROUP_COMPACT_PREFIX.length() + ADDITIONAL_PATH_COMPACT_SUFFIX.length()) {
+            String group = compacted.substring(
+                    HEALTH_GROUP_COMPACT_PREFIX.length(),
+                    compacted.length() - ADDITIONAL_PATH_COMPACT_SUFFIX.length());
+            return HEALTH_GROUP_PREFIX + group + ADDITIONAL_PATH_SUFFIX;
+        }
+        return null;
+    }
+
+    private static String compact(String name) {
+        StringBuilder sb = new StringBuilder(name.length());
+        for (int i = 0; i < name.length(); i++) {
+            char c = name.charAt(i);
+            if (c == '.' || c == '-' || c == '_') {
+                continue;
+            }
+            sb.append(Character.toLowerCase(c));
+        }
+        return sb.toString();
+    }
+
     private static void maybeNormalize(ConfigurableEnvironment environment, String key,
-            Map<String, Object> overrides) {
+            String fallbackKey, Map<String, Object> overrides) {
         if (overrides.containsKey(key)) {
             return;
         }
         String value = environment.getProperty(key);
+        if (value == null && fallbackKey != null && !fallbackKey.equals(key)) {
+            value = environment.getProperty(fallbackKey);
+        }
         String normalized = stripTrailingSlash(value);
         if (normalized != null && !normalized.equals(value)) {
             overrides.put(key, normalized);

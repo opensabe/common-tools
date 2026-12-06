@@ -15,8 +15,12 @@
  */
 package io.github.opensabe.spring.cloud.parent.gateway.env;
 
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringApplication;
+import org.springframework.boot.env.EnvironmentPostProcessor;
+import org.springframework.core.io.support.SpringFactoriesLoader;
 import org.springframework.mock.env.MockEnvironment;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -68,5 +72,13 @@ class GatewaySecurityDefaultsEnvironmentPostProcessorTest {
         processor.postProcessEnvironment(env, new SpringApplication());
         assertThat(env.getPropertySources()
                 .contains(GatewaySecurityDefaultsEnvironmentPostProcessor.PROPERTY_SOURCE_NAME)).isFalse();
+    }
+
+    @Test
+    void registeredInSpringFactories() {
+        List<String> names = SpringFactoriesLoader.loadFactoryNames(
+                EnvironmentPostProcessor.class,
+                GatewaySecurityDefaultsEnvironmentPostProcessor.class.getClassLoader());
+        assertThat(names).contains(GatewaySecurityDefaultsEnvironmentPostProcessor.class.getName());
     }
 }

@@ -15,8 +15,12 @@
  */
 package io.github.opensabe.common.http;
 
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringApplication;
+import org.springframework.boot.env.EnvironmentPostProcessor;
+import org.springframework.core.io.support.SpringFactoriesLoader;
 import org.springframework.mock.env.MockEnvironment;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -53,6 +57,40 @@ class TrailingSlashPathNormalizeEnvironmentPostProcessorTest {
         assertThat(env.getProperty("management.endpoint.health.group.readiness.additional-path")).isEqualTo("ready");
         assertThat(env.getPropertySources()
                 .contains(TrailingSlashPathNormalizeEnvironmentPostProcessor.PROPERTY_SOURCE_NAME)).isTrue();
+    }
+
+    @Test
+    void normalizesEnvironmentVariableStyleKeys() {
+        MockEnvironment env = new MockEnvironment()
+                .withProperty("MANAGEMENT_ENDPOINTS_WEB_PATHMAPPING_HEALTH", "status/")
+                .withProperty("MANAGEMENT_ENDPOINT_HEALTH_GROUP_READINESS_ADDITIONALPATH", "ready/");
+        processor.postProcessEnvironment(env, new SpringApplication());
+
+        assertThat(env.getProperty("management.endpoints.web.path-mapping.health")).isEqualTo("status");
+        assertThat(env.getProperty("management.endpoint.health.group.readiness.additional-path")).isEqualTo("ready");
+    }
+
+    @Test
+    void resolveCanonicalKeySupportsRelaxedNames() {
+        assertThat(TrailingSlashPathNormalizeEnvironmentPostProcessor
+                .resolveCanonicalKey("management.endpoints.web.path-mapping.health"))
+                .isEqualTo("management.endpoints.web.path-mapping.health");
+        assertThat(TrailingSlashPathNormalizeEnvironmentPostProcessor
+                .resolveCanonicalKey("MANAGEMENT_ENDPOINTS_WEB_PATHMAPPING_INFO"))
+                .isEqualTo("management.endpoints.web.path-mapping.info");
+        assertThat(TrailingSlashPathNormalizeEnvironmentPostProcessor
+                .resolveCanonicalKey("MANAGEMENT_ENDPOINT_HEALTH_GROUP_LIVENESS_ADDITIONALPATH"))
+                .isEqualTo("management.endpoint.health.group.liveness.additional-path");
+        assertThat(TrailingSlashPathNormalizeEnvironmentPostProcessor
+                .resolveCanonicalKey("unrelated.property")).isNull();
+    }
+
+    @Test
+    void registeredInSpringFactories() {
+        List<String> names = SpringFactoriesLoader.loadFactoryNames(
+                EnvironmentPostProcessor.class,
+                TrailingSlashPathNormalizeEnvironmentPostProcessor.class.getClassLoader());
+        assertThat(names).contains(TrailingSlashPathNormalizeEnvironmentPostProcessor.class.getName());
     }
 
     @Test
