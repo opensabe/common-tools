@@ -16,12 +16,15 @@
 package io.github.opensabe.spring.cloud.parent.gateway.auto;
 
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Import;
 
 import io.github.opensabe.spring.cloud.parent.gateway.config.CommonGatewayConfiguration;
 import io.github.opensabe.spring.cloud.parent.gateway.config.DefaultFilterConfiguration;
+import io.github.opensabe.spring.cloud.parent.gateway.config.WebsocketOriginProperties;
 
 @AutoConfiguration
+@EnableConfigurationProperties(WebsocketOriginProperties.class)
 @Import({CommonGatewayConfiguration.class, DefaultFilterConfiguration.class})
 public class CommonGatewayAutoConfiguration {
 }

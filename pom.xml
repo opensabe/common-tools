@@ -12,11 +12,17 @@
 
     <groupId>io.github.opensabe-tech</groupId>
     <artifactId>common-tools</artifactId>
-    <version>2.1.7-SNAPSHOT</version>
+    <version>2.1.8-SNAPSHOT</version>
     <packaging>pom</packaging>
     <name>${project.artifactId}</name>
 
     <url>https://github.com/opensabe/common-tools</url>
+
+    <!-- Patch overrides for Boot-managed deps (CVE hardening without Boot major bump) -->
+    <properties>
+        <netty.version>4.1.139.Final</netty.version>
+        <tomcat.version>10.1.62</tomcat.version>
+    </properties>
 
     <!--仅单向指定 parent 与模块关系，将 deploy 属性放在当前 common-tools 下-->
     <!--所有的 module 的 parent 都不是 common-tools，这样防止 common-tools 的 deploy 对于将子模块作为 parent 的项目的 deploy 受影响-->
