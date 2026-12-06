@@ -103,6 +103,27 @@ class TrailingSlashPathNormalizeEnvironmentPostProcessorTest {
     }
 
     @Test
+    void initializerRebuildsLiteralOverridesAfterEarlyPass() {
+        MockEnvironment env = new MockEnvironment()
+                .withProperty("management.endpoints.web.base-path", "/manage/")
+                .withProperty("spring.h2.console.enabled", "true")
+                .withProperty("spring.h2.console.path", "/h2/");
+        processor.postProcessEnvironment(env, new SpringApplication());
+        assertThat(env.getProperty("management.endpoints.web.base-path")).isEqualTo("/manage");
+        assertThat(env.getProperty("spring.h2.console.path")).isEqualTo("/h2");
+
+        AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext();
+        context.setEnvironment(env);
+        processor.initialize(context);
+        context.close();
+
+        assertThat(env.getProperty("management.endpoints.web.base-path")).isEqualTo("/manage");
+        assertThat(env.getProperty("spring.h2.console.path")).isEqualTo("/h2");
+        assertThat(env.getPropertySources()
+                .contains(TrailingSlashPathNormalizeEnvironmentPostProcessor.PROPERTY_SOURCE_NAME)).isTrue();
+    }
+
+    @Test
     void resolveCanonicalKeySupportsRelaxedNames() {
         assertThat(TrailingSlashPathNormalizeEnvironmentPostProcessor
                 .resolveCanonicalKey("management.endpoints.web.path-mapping.health"))

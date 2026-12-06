@@ -69,6 +69,11 @@ public class TrailingSlashPathNormalizeEnvironmentPostProcessor
     }
 
     void normalize(ConfigurableEnvironment environment, boolean resolvePlaceholders) {
+        // Drop our previous override source before reading so a later pass (initializer)
+        // rebuilds from underlying values instead of seeing already-normalized overlays.
+        if (environment.getPropertySources().contains(PROPERTY_SOURCE_NAME)) {
+            environment.getPropertySources().remove(PROPERTY_SOURCE_NAME);
+        }
         Map<String, Object> overrides = new LinkedHashMap<>();
         for (String key : EXACT_KEYS) {
             if (H2_CONSOLE_PATH.equals(key) && !isH2ConsoleEnabled(environment, resolvePlaceholders)) {
@@ -80,18 +85,12 @@ public class TrailingSlashPathNormalizeEnvironmentPostProcessor
             if (!(propertySource instanceof EnumerablePropertySource<?> enumerable)) {
                 continue;
             }
-            if (PROPERTY_SOURCE_NAME.equals(propertySource.getName())) {
-                continue;
-            }
             for (String name : enumerable.getPropertyNames()) {
                 String canonical = resolveCanonicalKey(name);
                 if (canonical != null) {
                     maybeNormalize(environment, canonical, name, overrides, resolvePlaceholders);
                 }
             }
-        }
-        if (environment.getPropertySources().contains(PROPERTY_SOURCE_NAME)) {
-            environment.getPropertySources().remove(PROPERTY_SOURCE_NAME);
         }
         if (!overrides.isEmpty()) {
             environment.getPropertySources().addFirst(new MapPropertySource(PROPERTY_SOURCE_NAME, overrides));
@@ -187,9 +186,6 @@ public class TrailingSlashPathNormalizeEnvironmentPostProcessor
 
     private static String findRawValue(ConfigurableEnvironment environment, String key) {
         for (PropertySource<?> propertySource : environment.getPropertySources()) {
-            if (PROPERTY_SOURCE_NAME.equals(propertySource.getName())) {
-                continue;
-            }
             Object raw = propertySource.getProperty(key);
             if (raw != null) {
                 return String.valueOf(raw);
