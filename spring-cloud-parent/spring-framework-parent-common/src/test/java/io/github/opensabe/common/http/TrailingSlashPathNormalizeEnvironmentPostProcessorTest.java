@@ -20,10 +20,13 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.env.EnvironmentPostProcessor;
+import org.springframework.context.ApplicationContextInitializer;
 import org.springframework.core.io.support.SpringFactoriesLoader;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.mock.env.MockEnvironment;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
 class TrailingSlashPathNormalizeEnvironmentPostProcessorTest {
 
@@ -46,6 +49,7 @@ class TrailingSlashPathNormalizeEnvironmentPostProcessorTest {
     void normalizesKnownKeys() {
         MockEnvironment env = new MockEnvironment()
                 .withProperty("management.endpoints.web.base-path", "/manage/")
+                .withProperty("spring.h2.console.enabled", "true")
                 .withProperty("spring.h2.console.path", "/h2/")
                 .withProperty("management.endpoints.web.path-mapping.health", "status/")
                 .withProperty("management.endpoint.health.group.readiness.additional-path", "ready/");
@@ -60,6 +64,17 @@ class TrailingSlashPathNormalizeEnvironmentPostProcessorTest {
     }
 
     @Test
+    void skipsH2PathWhenConsoleDisabledEvenWithUnresolvedPlaceholder() {
+        MockEnvironment env = new MockEnvironment()
+                .withProperty("spring.h2.console.enabled", "false")
+                .withProperty("spring.h2.console.path", "${H2_CONSOLE_PATH}");
+        assertThatCode(() -> processor.postProcessEnvironment(env, new SpringApplication()))
+                .doesNotThrowAnyException();
+        assertThat(env.getPropertySources()
+                .contains(TrailingSlashPathNormalizeEnvironmentPostProcessor.PROPERTY_SOURCE_NAME)).isFalse();
+    }
+
+    @Test
     void normalizesEnvironmentVariableStyleKeys() {
         MockEnvironment env = new MockEnvironment()
                 .withProperty("MANAGEMENT_ENDPOINTS_WEB_PATHMAPPING_HEALTH", "status/")
@@ -68,6 +83,23 @@ class TrailingSlashPathNormalizeEnvironmentPostProcessorTest {
 
         assertThat(env.getProperty("management.endpoints.web.path-mapping.health")).isEqualTo("status");
         assertThat(env.getProperty("management.endpoint.health.group.readiness.additional-path")).isEqualTo("ready");
+    }
+
+    @Test
+    void earlyPassSkipsPlaceholdersInitializerNormalizesAfterBootstrapValuesAppear() {
+        MockEnvironment env = new MockEnvironment()
+                .withProperty("management.endpoints.web.path-mapping.health", "${remote.health.path}");
+        processor.postProcessEnvironment(env, new SpringApplication());
+        assertThat(env.getPropertySources()
+                .contains(TrailingSlashPathNormalizeEnvironmentPostProcessor.PROPERTY_SOURCE_NAME)).isFalse();
+
+        env.withProperty("remote.health.path", "status/");
+        AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext();
+        context.setEnvironment(env);
+        processor.initialize(context);
+        context.close();
+
+        assertThat(env.getProperty("management.endpoints.web.path-mapping.health")).isEqualTo("status");
     }
 
     @Test
@@ -87,10 +119,12 @@ class TrailingSlashPathNormalizeEnvironmentPostProcessorTest {
 
     @Test
     void registeredInSpringFactories() {
-        List<String> names = SpringFactoriesLoader.loadFactoryNames(
-                EnvironmentPostProcessor.class,
-                TrailingSlashPathNormalizeEnvironmentPostProcessor.class.getClassLoader());
-        assertThat(names).contains(TrailingSlashPathNormalizeEnvironmentPostProcessor.class.getName());
+        ClassLoader cl = TrailingSlashPathNormalizeEnvironmentPostProcessor.class.getClassLoader();
+        List<String> epp = SpringFactoriesLoader.loadFactoryNames(EnvironmentPostProcessor.class, cl);
+        List<String> initializers = SpringFactoriesLoader.loadFactoryNames(ApplicationContextInitializer.class, cl);
+        String name = TrailingSlashPathNormalizeEnvironmentPostProcessor.class.getName();
+        assertThat(epp).contains(name);
+        assertThat(initializers).contains(name);
     }
 
     @Test

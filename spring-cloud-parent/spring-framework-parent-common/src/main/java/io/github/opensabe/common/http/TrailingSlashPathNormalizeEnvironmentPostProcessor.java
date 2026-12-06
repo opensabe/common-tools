@@ -20,6 +20,8 @@ import java.util.Map;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.env.EnvironmentPostProcessor;
+import org.springframework.context.ApplicationContextInitializer;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.core.Ordered;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.EnumerablePropertySource;
@@ -29,14 +31,23 @@ import org.springframework.core.env.PropertySource;
 /**
  * CVE-2026-59414 workaround on Boot 3.x: strip trailing slashes from paths that feed
  * {@code EndpointRequest}/{@code PathRequest} matchers so double-slash patterns are not produced.
+ * <p>
+ * Runs twice: early as {@link EnvironmentPostProcessor} on literal values only (no placeholder
+ * resolution, so disabled H2 / unresolved tokens cannot abort startup), then again as
+ * {@link ApplicationContextInitializer} after bootstrap {@code PropertySourceLocator} values are
+ * present so placeholders can be normalized too.
  */
-public class TrailingSlashPathNormalizeEnvironmentPostProcessor implements EnvironmentPostProcessor, Ordered {
+public class TrailingSlashPathNormalizeEnvironmentPostProcessor
+        implements EnvironmentPostProcessor, ApplicationContextInitializer<ConfigurableApplicationContext>, Ordered {
 
     public static final String PROPERTY_SOURCE_NAME = "opensabeTrailingSlashPathNormalize";
 
+    private static final String H2_CONSOLE_ENABLED = "spring.h2.console.enabled";
+    private static final String H2_CONSOLE_PATH = "spring.h2.console.path";
+
     private static final String[] EXACT_KEYS = {
             "management.endpoints.web.base-path",
-            "spring.h2.console.path"
+            H2_CONSOLE_PATH
     };
 
     private static final String PATH_MAPPING_PREFIX = "management.endpoints.web.path-mapping.";
@@ -49,24 +60,50 @@ public class TrailingSlashPathNormalizeEnvironmentPostProcessor implements Envir
 
     @Override
     public void postProcessEnvironment(ConfigurableEnvironment environment, SpringApplication application) {
+        normalize(environment, false);
+    }
+
+    @Override
+    public void initialize(ConfigurableApplicationContext applicationContext) {
+        normalize(applicationContext.getEnvironment(), true);
+    }
+
+    void normalize(ConfigurableEnvironment environment, boolean resolvePlaceholders) {
         Map<String, Object> overrides = new LinkedHashMap<>();
         for (String key : EXACT_KEYS) {
-            maybeNormalize(environment, key, null, overrides);
+            if (H2_CONSOLE_PATH.equals(key) && !isH2ConsoleEnabled(environment, resolvePlaceholders)) {
+                continue;
+            }
+            maybeNormalize(environment, key, null, overrides, resolvePlaceholders);
         }
         for (PropertySource<?> propertySource : environment.getPropertySources()) {
             if (!(propertySource instanceof EnumerablePropertySource<?> enumerable)) {
                 continue;
             }
+            if (PROPERTY_SOURCE_NAME.equals(propertySource.getName())) {
+                continue;
+            }
             for (String name : enumerable.getPropertyNames()) {
                 String canonical = resolveCanonicalKey(name);
                 if (canonical != null) {
-                    maybeNormalize(environment, canonical, name, overrides);
+                    maybeNormalize(environment, canonical, name, overrides, resolvePlaceholders);
                 }
             }
+        }
+        if (environment.getPropertySources().contains(PROPERTY_SOURCE_NAME)) {
+            environment.getPropertySources().remove(PROPERTY_SOURCE_NAME);
         }
         if (!overrides.isEmpty()) {
             environment.getPropertySources().addFirst(new MapPropertySource(PROPERTY_SOURCE_NAME, overrides));
         }
+    }
+
+    private static boolean isH2ConsoleEnabled(ConfigurableEnvironment environment, boolean resolvePlaceholders) {
+        String value = readValue(environment, H2_CONSOLE_ENABLED, null, resolvePlaceholders);
+        if (value == null) {
+            return false;
+        }
+        return Boolean.parseBoolean(value.trim());
     }
 
     /**
@@ -112,18 +149,53 @@ public class TrailingSlashPathNormalizeEnvironmentPostProcessor implements Envir
     }
 
     private static void maybeNormalize(ConfigurableEnvironment environment, String key,
-            String fallbackKey, Map<String, Object> overrides) {
+            String fallbackKey, Map<String, Object> overrides, boolean resolvePlaceholders) {
         if (overrides.containsKey(key)) {
             return;
         }
-        String value = environment.getProperty(key);
-        if (value == null && fallbackKey != null && !fallbackKey.equals(key)) {
-            value = environment.getProperty(fallbackKey);
-        }
+        String value = readValue(environment, key, fallbackKey, resolvePlaceholders);
         String normalized = stripTrailingSlash(value);
         if (normalized != null && !normalized.equals(value)) {
             overrides.put(key, normalized);
         }
+    }
+
+    private static String readValue(ConfigurableEnvironment environment, String key, String fallbackKey,
+            boolean resolvePlaceholders) {
+        if (resolvePlaceholders) {
+            try {
+                String value = environment.getProperty(key);
+                if (value == null && fallbackKey != null && !fallbackKey.equals(key)) {
+                    value = environment.getProperty(fallbackKey);
+                }
+                return value;
+            }
+            catch (IllegalArgumentException ex) {
+                // Unresolved nested placeholder — leave for a later pass or skip.
+                return null;
+            }
+        }
+        String value = findRawValue(environment, key);
+        if (value == null && fallbackKey != null && !fallbackKey.equals(key)) {
+            value = findRawValue(environment, fallbackKey);
+        }
+        if (value != null && value.contains("${")) {
+            return null;
+        }
+        return value;
+    }
+
+    private static String findRawValue(ConfigurableEnvironment environment, String key) {
+        for (PropertySource<?> propertySource : environment.getPropertySources()) {
+            if (PROPERTY_SOURCE_NAME.equals(propertySource.getName())) {
+                continue;
+            }
+            Object raw = propertySource.getProperty(key);
+            if (raw != null) {
+                return String.valueOf(raw);
+            }
+        }
+        return null;
     }
 
     static String stripTrailingSlash(String value) {
