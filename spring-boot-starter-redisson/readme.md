@@ -355,6 +355,24 @@ void testBlockAcquire(String permitsName);
 public void testBlockAcquire(String permitsName, Student student);
 ```
 
+**业务异常时是否返还 permits（依赖 Redisson `RRateLimiter.release`，需 Redisson >= 3.52.0）**
+
+默认不返还，与历史行为一致。只有显式配置了 `rollbackFor`，且抛出异常命中（`noRollbackFor` 优先排除）时，才会把本次 `acquire` 的 permits 还回去：
+
+```java
+@RedissonRateLimiter(
+        name = "orderCreate",
+        type = RedissonRateLimiter.Type.TRY,
+        rate = 10,
+        rateInterval = 1,
+        rateType = RateType.OVERALL,
+        rateIntervalUnit = TimeUnit.SECONDS,
+        rollbackFor = IllegalArgumentException.class,
+        noRollbackFor = {} // 可选；命中则即使匹配 rollbackFor 也不返还
+)
+public void createOrder(...) { ... }
+```
+
 ## Redisson Semaphore 注解（底层实现基于 RPermitExpirableSemaphore 而不是不严谨的 RSemaphore，这里更注重严谨而不是性能）
 
 使用可以参考单元测试：`io.github.opensabe.common.redisson.test.1` 以及注解本身的注释

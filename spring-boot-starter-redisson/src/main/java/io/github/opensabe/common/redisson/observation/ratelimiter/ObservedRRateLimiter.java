@@ -245,6 +245,11 @@ public class ObservedRRateLimiter extends ObservedRExpirable<RRateLimiter> imple
     }
 
     @Override
+    public void release(long permits) {
+        delegate.release(permits);
+    }
+
+    @Override
     @SuppressWarnings("deprecation")
     public RFuture<Boolean> trySetRateAsync(RateType mode, long rate, long rateInterval, RateIntervalUnit rateIntervalUnit) {
         return delegate.trySetRateAsync(mode, rate, rateInterval, rateIntervalUnit);
@@ -326,6 +331,11 @@ public class ObservedRRateLimiter extends ObservedRExpirable<RRateLimiter> imple
     @Override
     public RFuture<Long> availablePermitsAsync() {
         return delegate.availablePermitsAsync();
+    }
+
+    @Override
+    public RFuture<Void> releaseAsync(long permits) {
+        return delegate.releaseAsync(permits);
     }
 
     private interface AcquireCallable {

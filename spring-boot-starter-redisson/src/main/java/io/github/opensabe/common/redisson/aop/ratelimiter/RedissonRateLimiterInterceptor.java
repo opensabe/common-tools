@@ -26,9 +26,6 @@ import org.aopalliance.intercept.MethodInvocation;
 import org.redisson.api.RRateLimiter;
 import org.redisson.api.RateLimiterConfig;
 import org.redisson.api.RedissonClient;
-import org.springframework.expression.ParserContext;
-import org.springframework.expression.common.TemplateParserContext;
-import org.springframework.expression.spel.standard.SpelExpressionParser;
 
 import io.github.opensabe.common.redisson.annotation.RedissonRateLimiter;
 import io.github.opensabe.common.redisson.aop.AbstractRedissonProperties;
@@ -44,8 +41,6 @@ public class RedissonRateLimiterInterceptor implements MethodInterceptor {
 
     private final RedissonClient redissonClient;
     private final RedissonRateLimiterCachedPointcut redissonRateLimiterCachedPointcut;
-    private final SpelExpressionParser parser = new SpelExpressionParser();
-    private final ParserContext context = new TemplateParserContext();
 
     public RedissonRateLimiterInterceptor(RedissonClient redissonClient, RedissonRateLimiterCachedPointcut redissonRateLimiterCachedPointcut) {
         this.redissonClient = redissonClient;
@@ -96,8 +91,10 @@ public class RedissonRateLimiterInterceptor implements MethodInterceptor {
             );
             config = rateLimiter.getConfig();
         }
+        boolean acquired = false;
         if (redissonRateLimiter.type() == RedissonRateLimiter.Type.BLOCK) {
             rateLimiter.acquire(redissonRateLimiter.permits());
+            acquired = true;
         } else if (redissonRateLimiter.type() == RedissonRateLimiter.Type.TRY) {
             if (redissonRateLimiter.waitTime() < 0) {
                 if (!rateLimiter.tryAcquire(redissonRateLimiter.permits())) {
@@ -108,8 +105,46 @@ public class RedissonRateLimiterInterceptor implements MethodInterceptor {
                     throw new RedissonRateLimiterException("Cannot acquire permits of RRateLimiter with name: " + rateLimiterName + ", rate: " + JsonUtil.toJSONString(config));
                 }
             }
+            acquired = true;
         }
-        return invocation.proceed();
+        try {
+            return invocation.proceed();
+        } catch (Throwable t) {
+            if (acquired && shouldRelease(redissonRateLimiter, t)) {
+                releaseQuietly(rateLimiter, redissonRateLimiter.permits(), rateLimiterName, method);
+            }
+            throw t;
+        }
+    }
 
+    /**
+     * 默认不 release；仅当 {@code rollbackFor} 非空且异常命中，且未命中 {@code noRollbackFor} 时返还。
+     */
+    static boolean shouldRelease(RedissonRateLimiter redissonRateLimiter, Throwable thrown) {
+        Class<? extends Throwable>[] noRollbackFor = redissonRateLimiter.noRollbackFor();
+        for (Class<? extends Throwable> excluded : noRollbackFor) {
+            if (excluded.isAssignableFrom(thrown.getClass())) {
+                return false;
+            }
+        }
+        Class<? extends Throwable>[] rollbackFor = redissonRateLimiter.rollbackFor();
+        if (rollbackFor.length == 0) {
+            return false;
+        }
+        for (Class<? extends Throwable> included : rollbackFor) {
+            if (included.isAssignableFrom(thrown.getClass())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void releaseQuietly(RRateLimiter rateLimiter, long permits, String rateLimiterName, Method method) {
+        try {
+            rateLimiter.release(permits);
+            log.debug("RedissonRateLimiterInterceptor-invoke released {} permits of {}, method: {}", permits, rateLimiterName, method.getName());
+        } catch (Throwable e) {
+            log.error("RedissonRateLimiterInterceptor-invoke failed to release {} permits of {}, method: {}", permits, rateLimiterName, method.getName(), e);
+        }
     }
 }

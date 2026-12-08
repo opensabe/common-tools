@@ -96,6 +96,19 @@ public @interface RedissonRateLimiter {
      */
     TimeUnit timeUnit() default TimeUnit.MILLISECONDS;
 
+    /**
+     * 业务方法抛出匹配异常时，返还本次已获取的 permits（调用 {@code RRateLimiter.release}）。
+     * <p>
+     * 默认为空数组：不返还，与历史行为一致。只有显式指定了类型，且抛出异常是其子类时才会 release。
+     * {@link #noRollbackFor()} 优先级更高。
+     */
+    Class<? extends Throwable>[] rollbackFor() default {};
+
+    /**
+     * 即使命中 {@link #rollbackFor()}，这些异常也不返还 permits。
+     */
+    Class<? extends Throwable>[] noRollbackFor() default {};
+
     enum Type {
         /**
          * 获取不到就阻塞等待

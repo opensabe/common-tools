@@ -43,6 +43,8 @@ public class RedissonRateLimiterTest extends BaseRedissonTest {
     private static final int THREAD_COUNT = 10;
     @Autowired
     private TestRedissonRateLimiterClass testRedissonRateLimiterClass;
+    @Autowired
+    private RedissonClient redissonClient;
 
     @Test
     public void testRateLimiterBlockAcquire() throws InterruptedException {
@@ -147,6 +149,30 @@ public class RedissonRateLimiterTest extends BaseRedissonTest {
         }
         Assertions.assertTrue(list.size() < 10);
         Assertions.assertTrue(testRedissonRateLimiterClass.getResult().get());
+    }
+
+    @Test
+    public void testRollbackForReleasesPermits() {
+        String limiterName = RedissonRateLimiter.DEFAULT_PREFIX + "testRateLimiterRollbackForRelease";
+        Assertions.assertThrows(IllegalStateException.class,
+                () -> testRedissonRateLimiterClass.testRateLimiterRollbackForRelease());
+        Assertions.assertEquals(2L, redissonClient.getRateLimiter(limiterName).availablePermits());
+    }
+
+    @Test
+    public void testDefaultNoRollbackKeepsPermitsConsumed() {
+        String limiterName = RedissonRateLimiter.DEFAULT_PREFIX + "testRateLimiterDefaultNoRollback";
+        Assertions.assertThrows(IllegalStateException.class,
+                () -> testRedissonRateLimiterClass.testRateLimiterDefaultNoRollback());
+        Assertions.assertEquals(1L, redissonClient.getRateLimiter(limiterName).availablePermits());
+    }
+
+    @Test
+    public void testNoRollbackForExcludedExceptionKeepsPermits() {
+        String limiterName = RedissonRateLimiter.DEFAULT_PREFIX + "testRateLimiterNoRollbackForExclude";
+        Assertions.assertThrows(IllegalArgumentException.class,
+                () -> testRedissonRateLimiterClass.testRateLimiterNoRollbackForExclude());
+        Assertions.assertEquals(1L, redissonClient.getRateLimiter(limiterName).availablePermits());
     }
 
     @Test
@@ -304,6 +330,45 @@ public class RedissonRateLimiterTest extends BaseRedissonTest {
             } catch (Exception e) {
                 result.set(false);
             }
+        }
+
+        @RedissonRateLimiter(
+                name = "testRateLimiterRollbackForRelease",
+                type = RedissonRateLimiter.Type.TRY,
+                rate = 2,
+                rateInterval = 60,
+                rateType = RateType.OVERALL,
+                rateIntervalUnit = TimeUnit.SECONDS,
+                rollbackFor = IllegalStateException.class
+        )
+        public void testRateLimiterRollbackForRelease() {
+            throw new IllegalStateException("rollback and release");
+        }
+
+        @RedissonRateLimiter(
+                name = "testRateLimiterDefaultNoRollback",
+                type = RedissonRateLimiter.Type.TRY,
+                rate = 2,
+                rateInterval = 60,
+                rateType = RateType.OVERALL,
+                rateIntervalUnit = TimeUnit.SECONDS
+        )
+        public void testRateLimiterDefaultNoRollback() {
+            throw new IllegalStateException("keep permits consumed");
+        }
+
+        @RedissonRateLimiter(
+                name = "testRateLimiterNoRollbackForExclude",
+                type = RedissonRateLimiter.Type.TRY,
+                rate = 2,
+                rateInterval = 60,
+                rateType = RateType.OVERALL,
+                rateIntervalUnit = TimeUnit.SECONDS,
+                rollbackFor = RuntimeException.class,
+                noRollbackFor = IllegalArgumentException.class
+        )
+        public void testRateLimiterNoRollbackForExclude() {
+            throw new IllegalArgumentException("excluded from release");
         }
     }
 }
