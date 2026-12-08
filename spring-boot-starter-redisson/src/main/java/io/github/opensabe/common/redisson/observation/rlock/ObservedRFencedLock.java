@@ -2,6 +2,7 @@ package io.github.opensabe.common.redisson.observation.rlock;
 
 import io.github.opensabe.common.observation.UnifiedObservationFactory;
 import io.micrometer.observation.Observation;
+import org.redisson.api.ObjectListener;
 import org.redisson.api.RFencedLock;
 import org.redisson.api.RFuture;
 import org.redisson.api.RLock;
@@ -394,5 +395,25 @@ public class ObservedRFencedLock implements RFencedLock {
     @Override
     public RFuture<Long> remainTimeToLiveAsync() {
         return delegate.remainTimeToLiveAsync();
+    }
+
+    @Override
+    public int addListener(ObjectListener listener) {
+        return delegate.addListener(listener);
+    }
+
+    @Override
+    public void removeListener(int listenerId) {
+        delegate.removeListener(listenerId);
+    }
+
+    @Override
+    public RFuture<Integer> addListenerAsync(ObjectListener listener) {
+        return delegate.addListenerAsync(listener);
+    }
+
+    @Override
+    public RFuture<Void> removeListenerAsync(int listenerId) {
+        return delegate.removeListenerAsync(listenerId);
     }
 }

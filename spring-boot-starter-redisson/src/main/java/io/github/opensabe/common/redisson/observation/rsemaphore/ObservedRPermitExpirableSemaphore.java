@@ -345,6 +345,16 @@ public class ObservedRPermitExpirableSemaphore extends ObservedRExpirable implem
     }
 
     @Override
+    public long getLeaseTime(String permitId) {
+        return delegate.getLeaseTime(permitId);
+    }
+
+    @Override
+    public RFuture<Long> getLeaseTimeAsync(String permitId) {
+        return delegate.getLeaseTimeAsync(permitId);
+    }
+
+    @Override
     public int availablePermits() {
         return delegate.availablePermits();
     }

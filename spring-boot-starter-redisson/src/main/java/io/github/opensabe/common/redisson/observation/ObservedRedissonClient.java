@@ -91,6 +91,31 @@ public class ObservedRedissonClient implements RedissonClient {
     }
 
     @Override
+    public RVectorSet getVectorSet(String name) {
+        return delegate.getVectorSet(name);
+    }
+
+    @Override
+    public RVectorSet getVectorSet(CommonOptions options) {
+        return delegate.getVectorSet(options);
+    }
+
+    @Override
+    public <V> RReliableQueue<V> getReliableQueue(String name) {
+        return delegate.getReliableQueue(name);
+    }
+
+    @Override
+    public <V> RReliableQueue<V> getReliableQueue(String name, Codec codec) {
+        return delegate.getReliableQueue(name, codec);
+    }
+
+    @Override
+    public <V> RReliableQueue<V> getReliableQueue(PlainOptions options) {
+        return delegate.getReliableQueue(options);
+    }
+
+    @Override
     public RBinaryStream getBinaryStream(String name) {
         return delegate.getBinaryStream(name);
     }
