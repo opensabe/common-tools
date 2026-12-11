@@ -19,7 +19,6 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import org.apache.commons.logging.Log;
-import org.apache.commons.logging.LogFactory;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.env.EnvironmentPostProcessor;
 import org.springframework.boot.logging.DeferredLogFactory;
@@ -40,10 +39,6 @@ public class GatewaySecurityDefaultsEnvironmentPostProcessor implements Environm
             "spring.cloud.gateway.global-filter.local-response-cache.enabled";
 
     private final Log log;
-
-    public GatewaySecurityDefaultsEnvironmentPostProcessor() {
-        this.log = LogFactory.getLog(getClass());
-    }
 
     public GatewaySecurityDefaultsEnvironmentPostProcessor(DeferredLogFactory logFactory) {
         this.log = logFactory.getLog(getClass());

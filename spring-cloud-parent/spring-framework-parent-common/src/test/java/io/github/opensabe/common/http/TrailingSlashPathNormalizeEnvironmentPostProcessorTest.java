@@ -20,9 +20,10 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.env.EnvironmentPostProcessor;
+import org.springframework.boot.logging.DeferredLogFactory;
 import org.springframework.context.ApplicationContextInitializer;
-import org.springframework.core.io.support.SpringFactoriesLoader;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.core.io.support.SpringFactoriesLoader;
 import org.springframework.mock.env.MockEnvironment;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -30,8 +31,10 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 
 class TrailingSlashPathNormalizeEnvironmentPostProcessorTest {
 
+    private static final DeferredLogFactory IMMEDIATE_LOG = destination -> destination.get();
+
     private final TrailingSlashPathNormalizeEnvironmentPostProcessor processor =
-            new TrailingSlashPathNormalizeEnvironmentPostProcessor();
+            new TrailingSlashPathNormalizeEnvironmentPostProcessor(IMMEDIATE_LOG);
 
     @Test
     void stripTrailingSlashHelper() {
@@ -96,7 +99,7 @@ class TrailingSlashPathNormalizeEnvironmentPostProcessorTest {
         env.withProperty("remote.health.path", "status/");
         AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext();
         context.setEnvironment(env);
-        processor.initialize(context);
+        new TrailingSlashPathNormalizeApplicationContextInitializer().initialize(context);
         context.close();
 
         assertThat(env.getProperty("management.endpoints.web.path-mapping.health")).isEqualTo("status");
@@ -114,7 +117,7 @@ class TrailingSlashPathNormalizeEnvironmentPostProcessorTest {
 
         AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext();
         context.setEnvironment(env);
-        processor.initialize(context);
+        new TrailingSlashPathNormalizeApplicationContextInitializer().initialize(context);
         context.close();
 
         assertThat(env.getProperty("management.endpoints.web.base-path")).isEqualTo("/manage");
@@ -143,9 +146,13 @@ class TrailingSlashPathNormalizeEnvironmentPostProcessorTest {
         ClassLoader cl = TrailingSlashPathNormalizeEnvironmentPostProcessor.class.getClassLoader();
         List<String> epp = SpringFactoriesLoader.loadFactoryNames(EnvironmentPostProcessor.class, cl);
         List<String> initializers = SpringFactoriesLoader.loadFactoryNames(ApplicationContextInitializer.class, cl);
-        String name = TrailingSlashPathNormalizeEnvironmentPostProcessor.class.getName();
-        assertThat(epp).contains(name);
-        assertThat(initializers).contains(name);
+        assertThat(epp).contains(TrailingSlashPathNormalizeEnvironmentPostProcessor.class.getName());
+        assertThat(initializers).contains(TrailingSlashPathNormalizeApplicationContextInitializer.class.getName());
+
+        List<EnvironmentPostProcessor> loaded = SpringFactoriesLoader.forDefaultResourceLocation(cl)
+                .load(EnvironmentPostProcessor.class,
+                        SpringFactoriesLoader.ArgumentResolver.of(DeferredLogFactory.class, IMMEDIATE_LOG));
+        assertThat(loaded).anyMatch(TrailingSlashPathNormalizeEnvironmentPostProcessor.class::isInstance);
     }
 
     @Test

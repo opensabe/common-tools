@@ -20,6 +20,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.env.EnvironmentPostProcessor;
+import org.springframework.boot.logging.DeferredLogFactory;
 import org.springframework.core.io.support.SpringFactoriesLoader;
 import org.springframework.mock.env.MockEnvironment;
 
@@ -27,8 +28,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class GatewaySecurityDefaultsEnvironmentPostProcessorTest {
 
+    private static final DeferredLogFactory IMMEDIATE_LOG = destination -> destination.get();
+
     private final GatewaySecurityDefaultsEnvironmentPostProcessor processor =
-            new GatewaySecurityDefaultsEnvironmentPostProcessor();
+            new GatewaySecurityDefaultsEnvironmentPostProcessor(IMMEDIATE_LOG);
 
     @Test
     void setsFalseWhenUnset() {
@@ -76,9 +79,13 @@ class GatewaySecurityDefaultsEnvironmentPostProcessorTest {
 
     @Test
     void registeredInSpringFactories() {
-        List<String> names = SpringFactoriesLoader.loadFactoryNames(
-                EnvironmentPostProcessor.class,
-                GatewaySecurityDefaultsEnvironmentPostProcessor.class.getClassLoader());
+        ClassLoader cl = GatewaySecurityDefaultsEnvironmentPostProcessor.class.getClassLoader();
+        List<String> names = SpringFactoriesLoader.loadFactoryNames(EnvironmentPostProcessor.class, cl);
         assertThat(names).contains(GatewaySecurityDefaultsEnvironmentPostProcessor.class.getName());
+
+        List<EnvironmentPostProcessor> loaded = SpringFactoriesLoader.forDefaultResourceLocation(cl)
+                .load(EnvironmentPostProcessor.class,
+                        SpringFactoriesLoader.ArgumentResolver.of(DeferredLogFactory.class, IMMEDIATE_LOG));
+        assertThat(loaded).anyMatch(GatewaySecurityDefaultsEnvironmentPostProcessor.class::isInstance);
     }
 }

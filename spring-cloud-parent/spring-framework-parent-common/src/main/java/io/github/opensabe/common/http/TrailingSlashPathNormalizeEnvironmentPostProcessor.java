@@ -20,12 +20,9 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 import org.apache.commons.logging.Log;
-import org.apache.commons.logging.LogFactory;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.env.EnvironmentPostProcessor;
 import org.springframework.boot.logging.DeferredLogFactory;
-import org.springframework.context.ApplicationContextInitializer;
-import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.core.Ordered;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.EnumerablePropertySource;
@@ -36,13 +33,11 @@ import org.springframework.core.env.PropertySource;
  * CVE-2026-59414 workaround on Boot 3.x: strip trailing slashes from paths that feed
  * {@code EndpointRequest}/{@code PathRequest} matchers so double-slash patterns are not produced.
  * <p>
- * Runs twice: early as {@link EnvironmentPostProcessor} on literal values only (no placeholder
- * resolution, so disabled H2 / unresolved tokens cannot abort startup), then again as
- * {@link ApplicationContextInitializer} after bootstrap {@code PropertySourceLocator} values are
- * present so placeholders can be normalized too.
+ * Early pass as {@link EnvironmentPostProcessor} (literal values only). A later
+ * {@link TrailingSlashPathNormalizeApplicationContextInitializer} re-runs after bootstrap
+ * property sources are available.
  */
-public class TrailingSlashPathNormalizeEnvironmentPostProcessor
-        implements EnvironmentPostProcessor, ApplicationContextInitializer<ConfigurableApplicationContext>, Ordered {
+public class TrailingSlashPathNormalizeEnvironmentPostProcessor implements EnvironmentPostProcessor, Ordered {
 
     public static final String PROPERTY_SOURCE_NAME = "opensabeTrailingSlashPathNormalize";
 
@@ -64,10 +59,6 @@ public class TrailingSlashPathNormalizeEnvironmentPostProcessor
 
     private final Log log;
 
-    public TrailingSlashPathNormalizeEnvironmentPostProcessor() {
-        this.log = LogFactory.getLog(getClass());
-    }
-
     public TrailingSlashPathNormalizeEnvironmentPostProcessor(DeferredLogFactory logFactory) {
         this.log = logFactory.getLog(getClass());
     }
@@ -75,11 +66,6 @@ public class TrailingSlashPathNormalizeEnvironmentPostProcessor
     @Override
     public void postProcessEnvironment(ConfigurableEnvironment environment, SpringApplication application) {
         normalize(environment, false);
-    }
-
-    @Override
-    public void initialize(ConfigurableApplicationContext applicationContext) {
-        normalize(applicationContext.getEnvironment(), true);
     }
 
     void normalize(ConfigurableEnvironment environment, boolean resolvePlaceholders) {

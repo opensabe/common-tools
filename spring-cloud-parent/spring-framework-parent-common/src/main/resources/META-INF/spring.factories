@@ -1,4 +1,4 @@
 org.springframework.boot.env.EnvironmentPostProcessor=\
 io.github.opensabe.common.http.TrailingSlashPathNormalizeEnvironmentPostProcessor
 org.springframework.context.ApplicationContextInitializer=\
-io.github.opensabe.common.http.TrailingSlashPathNormalizeEnvironmentPostProcessor
+io.github.opensabe.common.http.TrailingSlashPathNormalizeApplicationContextInitializer
