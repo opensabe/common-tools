@@ -19,8 +19,11 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import org.apache.commons.logging.Log;
+import org.apache.commons.logging.LogFactory;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.env.EnvironmentPostProcessor;
+import org.springframework.boot.logging.DeferredLogFactory;
 import org.springframework.context.ApplicationContextInitializer;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.core.Ordered;
@@ -28,8 +31,6 @@ import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.EnumerablePropertySource;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.env.PropertySource;
-
-import lombok.extern.log4j.Log4j2;
 
 /**
  * CVE-2026-59414 workaround on Boot 3.x: strip trailing slashes from paths that feed
@@ -40,7 +41,6 @@ import lombok.extern.log4j.Log4j2;
  * {@link ApplicationContextInitializer} after bootstrap {@code PropertySourceLocator} values are
  * present so placeholders can be normalized too.
  */
-@Log4j2
 public class TrailingSlashPathNormalizeEnvironmentPostProcessor
         implements EnvironmentPostProcessor, ApplicationContextInitializer<ConfigurableApplicationContext>, Ordered {
 
@@ -61,6 +61,16 @@ public class TrailingSlashPathNormalizeEnvironmentPostProcessor
     private static final String PATH_MAPPING_COMPACT_PREFIX = compact(PATH_MAPPING_PREFIX);
     private static final String HEALTH_GROUP_COMPACT_PREFIX = compact(HEALTH_GROUP_PREFIX);
     private static final String ADDITIONAL_PATH_COMPACT_SUFFIX = compact(ADDITIONAL_PATH_SUFFIX);
+
+    private final Log log;
+
+    public TrailingSlashPathNormalizeEnvironmentPostProcessor() {
+        this.log = LogFactory.getLog(getClass());
+    }
+
+    public TrailingSlashPathNormalizeEnvironmentPostProcessor(DeferredLogFactory logFactory) {
+        this.log = logFactory.getLog(getClass());
+    }
 
     @Override
     public void postProcessEnvironment(ConfigurableEnvironment environment, SpringApplication application) {
@@ -105,9 +115,10 @@ public class TrailingSlashPathNormalizeEnvironmentPostProcessor
         String changes = beforeByKey.entrySet().stream()
                 .map(e -> e.getKey() + ": '" + e.getValue() + "' → '" + overrides.get(e.getKey()) + "'")
                 .collect(Collectors.joining(", "));
-        log.info("Trailing-slash normalize [{}]: {} key(s) via '{}' — effect: avoid double-slash "
-                        + "EndpointRequest/PathRequest patterns (CVE-2026-59414). {}",
-                pass, overrides.size(), PROPERTY_SOURCE_NAME, changes);
+        log.info("Trailing-slash normalize [" + pass + "]: " + overrides.size()
+                + " key(s) via '" + PROPERTY_SOURCE_NAME
+                + "' — effect: avoid double-slash EndpointRequest/PathRequest patterns (CVE-2026-59414). "
+                + changes);
     }
 
     private static boolean isH2ConsoleEnabled(ConfigurableEnvironment environment, boolean resolvePlaceholders) {
