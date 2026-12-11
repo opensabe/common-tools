@@ -62,6 +62,11 @@ public class WebsocketOriginGuardFilter implements GlobalFilter, Ordered {
     public WebsocketOriginGuardFilter(WebsocketOriginProperties properties) {
         this.corsConfiguration.setAllowedOrigins(properties.getAllowedOrigins());
         this.corsConfiguration.setAllowedOriginPatterns(properties.getAllowedOriginPatterns());
+        int origins = properties.getAllowedOrigins() == null ? 0 : properties.getAllowedOrigins().size();
+        int patterns = properties.getAllowedOriginPatterns() == null ? 0 : properties.getAllowedOriginPatterns().size();
+        log.info("WebsocketOriginGuardFilter active (CVE-2026-59428): reject cross-origin WS handshakes; "
+                        + "allowed-origins={}, allowed-origin-patterns={} (missing Origin still allowed)",
+                origins, patterns);
     }
 
     @Override

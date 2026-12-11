@@ -17,6 +17,7 @@ package io.github.opensabe.common.http;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.env.EnvironmentPostProcessor;
@@ -28,6 +29,8 @@ import org.springframework.core.env.EnumerablePropertySource;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.env.PropertySource;
 
+import lombok.extern.log4j.Log4j2;
+
 /**
  * CVE-2026-59414 workaround on Boot 3.x: strip trailing slashes from paths that feed
  * {@code EndpointRequest}/{@code PathRequest} matchers so double-slash patterns are not produced.
@@ -37,6 +40,7 @@ import org.springframework.core.env.PropertySource;
  * {@link ApplicationContextInitializer} after bootstrap {@code PropertySourceLocator} values are
  * present so placeholders can be normalized too.
  */
+@Log4j2
 public class TrailingSlashPathNormalizeEnvironmentPostProcessor
         implements EnvironmentPostProcessor, ApplicationContextInitializer<ConfigurableApplicationContext>, Ordered {
 
@@ -75,11 +79,12 @@ public class TrailingSlashPathNormalizeEnvironmentPostProcessor
             environment.getPropertySources().remove(PROPERTY_SOURCE_NAME);
         }
         Map<String, Object> overrides = new LinkedHashMap<>();
+        Map<String, String> beforeByKey = new LinkedHashMap<>();
         for (String key : EXACT_KEYS) {
             if (H2_CONSOLE_PATH.equals(key) && !isH2ConsoleEnabled(environment, resolvePlaceholders)) {
                 continue;
             }
-            maybeNormalize(environment, key, null, overrides, resolvePlaceholders);
+            maybeNormalize(environment, key, null, overrides, beforeByKey, resolvePlaceholders);
         }
         for (PropertySource<?> propertySource : environment.getPropertySources()) {
             if (!(propertySource instanceof EnumerablePropertySource<?> enumerable)) {
@@ -88,13 +93,21 @@ public class TrailingSlashPathNormalizeEnvironmentPostProcessor
             for (String name : enumerable.getPropertyNames()) {
                 String canonical = resolveCanonicalKey(name);
                 if (canonical != null) {
-                    maybeNormalize(environment, canonical, name, overrides, resolvePlaceholders);
+                    maybeNormalize(environment, canonical, name, overrides, beforeByKey, resolvePlaceholders);
                 }
             }
         }
-        if (!overrides.isEmpty()) {
-            environment.getPropertySources().addFirst(new MapPropertySource(PROPERTY_SOURCE_NAME, overrides));
+        if (overrides.isEmpty()) {
+            return;
         }
+        environment.getPropertySources().addFirst(new MapPropertySource(PROPERTY_SOURCE_NAME, overrides));
+        String pass = resolvePlaceholders ? "initializer" : "epp";
+        String changes = beforeByKey.entrySet().stream()
+                .map(e -> e.getKey() + ": '" + e.getValue() + "' → '" + overrides.get(e.getKey()) + "'")
+                .collect(Collectors.joining(", "));
+        log.info("Trailing-slash normalize [{}]: {} key(s) via '{}' — effect: avoid double-slash "
+                        + "EndpointRequest/PathRequest patterns (CVE-2026-59414). {}",
+                pass, overrides.size(), PROPERTY_SOURCE_NAME, changes);
     }
 
     private static boolean isH2ConsoleEnabled(ConfigurableEnvironment environment, boolean resolvePlaceholders) {
@@ -148,13 +161,15 @@ public class TrailingSlashPathNormalizeEnvironmentPostProcessor
     }
 
     private static void maybeNormalize(ConfigurableEnvironment environment, String key,
-            String fallbackKey, Map<String, Object> overrides, boolean resolvePlaceholders) {
+            String fallbackKey, Map<String, Object> overrides, Map<String, String> beforeByKey,
+            boolean resolvePlaceholders) {
         if (overrides.containsKey(key)) {
             return;
         }
         String value = readValue(environment, key, fallbackKey, resolvePlaceholders);
         String normalized = stripTrailingSlash(value);
         if (normalized != null && !normalized.equals(value)) {
+            beforeByKey.put(key, value);
             overrides.put(key, normalized);
         }
     }

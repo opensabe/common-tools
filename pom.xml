@@ -22,6 +22,7 @@
     <properties>
         <netty.version>4.1.139.Final</netty.version>
         <tomcat.version>10.1.62</tomcat.version>
+        <undertow.version>2.3.27.Final</undertow.version>
     </properties>
 
     <!--仅单向指定 parent 与模块关系，将 deploy 属性放在当前 common-tools 下-->

@@ -35,6 +35,7 @@
         <!-- CVE hardening: patch Boot-managed deps (also set on root aggregator) -->
         <netty.version>4.1.139.Final</netty.version>
         <tomcat.version>10.1.62</tomcat.version>
+        <undertow.version>2.3.27.Final</undertow.version>
 
         <disruptor.version>4.0.0</disruptor.version>
         <guava.version>33.4.8-jre</guava.version>
