@@ -105,17 +105,30 @@ final class AlarmMetrics {
     /**
      * Bound metric {@code group} tags to {@link AlarmUtil#ALL_GROUPS} (or a single known base
      * match). Client-influenced values such as {@code rd-000001} collapse to {@code rd}/{@code other}.
+     * When multiple known groups match via prefix/suffix, prefer the longest match and then
+     * {@code endsWith} (matches AlarmUtil patterns like {@code project1pm} → {@code pm}).
      */
     static String boundGroupTag(String group) {
         if (AlarmUtil.ALL_GROUPS.contains(group)) {
             return group;
         }
+        String best = null;
+        boolean bestEnds = false;
         for (String known : AlarmUtil.ALL_GROUPS) {
-            if (group.startsWith(known) || group.endsWith(known)) {
-                return known;
+            boolean starts = group.startsWith(known);
+            boolean ends = group.endsWith(known);
+            if (!starts && !ends) {
+                continue;
+            }
+            if (best == null
+                    || known.length() > best.length()
+                    || (known.length() == best.length() && ends && !bestEnds)
+                    || (known.length() == best.length() && ends == bestEnds && known.compareTo(best) < 0)) {
+                best = known;
+                bestEnds = ends;
             }
         }
-        return GROUP_OTHER;
+        return best == null ? GROUP_OTHER : best;
     }
 
     static String normalizeKeyword(String template) {
