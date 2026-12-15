@@ -72,10 +72,11 @@ class AlarmMetricsTest {
 
     @Test
     void normalizeGroupsBoundsClientControlledValues() {
-        assertThat(AlarmMetrics.normalizeGroups(Set.of("rd-000001", "weird")))
+        assertThat(AlarmMetrics.normalizeGroups(Set.of("rd-000001", "zzz-client")))
                 .containsExactlyInAnyOrder("rd", AlarmMetrics.GROUP_OTHER);
         assertThat(AlarmMetrics.boundGroupTag("project1pm")).isEqualTo("pm");
         assertThat(AlarmMetrics.boundGroupTag("rd")).isEqualTo("rd");
+        assertThat(AlarmMetrics.boundGroupTag("zzz-client")).isEqualTo(AlarmMetrics.GROUP_OTHER);
     }
 
     @Test
