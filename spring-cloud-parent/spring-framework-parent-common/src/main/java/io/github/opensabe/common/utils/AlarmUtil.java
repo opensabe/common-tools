@@ -84,29 +84,15 @@ public class AlarmUtil {
         if (count > threshold) {
             atomicInteger.set(0);
             log.warn("AlarmUtil-errorAccumulatedFatal: Threshold {}[{}{}] reached, therefore output as fatal", threshold, interval, timeUnit);
-            fatal("[AlarmThreshold: {} times in {} {}]" + message, threshold, interval, timeUnit, params);
+            fatalInternal(AlarmMetrics.TYPE_ACCUMULATED,
+                    "[AlarmThreshold: {} times in {} {}]" + message, null, null, threshold, interval, timeUnit, params);
         } else {
             log.warn("[AlarmUtil-errorAccumulatedFatal: Threshold {}[{}{}] not reached, therefore output as warn not as fatal or error]" + message, threshold, interval, timeUnit, params);
         }
     }
 
     public static void fatal(String message, Object... params) {
-        log.fatal(message, params);
-        Pair<String, String> traceSpan = analysisTraceSpan();
-
-        MessageFactory messageFactory = AlarmLog.log.getMessageFactory();
-        Message messageAlarmLog = messageFactory.newMessage(message, params);
-        String formattedMessage = messageAlarmLog.getFormattedMessage();
-        AlarmLogContent alarmLogContent = AlarmLogContent
-                .builder()
-                .unique(hasUnique(formattedMessage))
-                .group(extractGroup(formattedMessage))
-                .content(formattedMessage)
-                .traceId(traceSpan.left())
-                .spanId(traceSpan.right())
-                .template(message)
-                .build();
-        AlarmLog.log.fatal(JsonUtil.toJSONString(alarmLogContent));
+        fatalInternal(AlarmMetrics.TYPE_FATAL, message, null, null, params);
     }
 
     private static Pair<String, String> analysisTraceSpan() {
@@ -127,22 +113,32 @@ public class AlarmUtil {
     }
 
     public static void fatal(String message, Set<String> groups, Boolean unique, Object... params) {
-        final String messageResult = groups.toString() + " " + (unique ? "UNIQUE " : "") + message;
-        log.fatal(messageResult, params);
+        fatalInternal(AlarmMetrics.TYPE_FATAL, message, groups, unique, params);
+    }
+
+    private static void fatalInternal(String type, String message, Set<String> groups, Boolean unique, Object... params) {
+        final boolean explicit = groups != null;
+        final String logMessage = explicit
+                ? groups.toString() + " " + (Boolean.TRUE.equals(unique) ? "UNIQUE " : "") + message
+                : message;
+        log.fatal(logMessage, params);
         Pair<String, String> traceSpan = analysisTraceSpan();
         MessageFactory messageFactory = AlarmLog.log.getMessageFactory();
         Message messageAlarmLog = messageFactory.newMessage(message, params);
         String formattedMessage = messageAlarmLog.getFormattedMessage();
+        Boolean uniqueValue = explicit ? unique : hasUnique(formattedMessage);
+        Set<String> groupValue = explicit ? groups : extractGroup(formattedMessage);
         AlarmLogContent alarmLogContent = AlarmLogContent
                 .builder()
-                .unique(unique)
-                .group(groups)
+                .unique(uniqueValue)
+                .group(groupValue)
                 .content(formattedMessage)
                 .traceId(traceSpan.left())
                 .spanId(traceSpan.right())
                 .template(message)
                 .build();
         AlarmLog.log.fatal(JsonUtil.toJSONString(alarmLogContent));
+        AlarmMetrics.record(type, groupValue, uniqueValue, message);
     }
 
     public static class Group extends HashSet<String> {

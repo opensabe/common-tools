@@ -1,0 +1,117 @@
+/*
+ * Copyright 2025 opensabe-tech
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.github.opensabe.common.utils;
+
+import java.util.Set;
+import java.util.concurrent.TimeUnit;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Tag;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class AlarmMetricsTest {
+
+    private SimpleMeterRegistry registry;
+
+    @BeforeEach
+    void setUp() {
+        registry = new SimpleMeterRegistry();
+        AlarmMetrics.setMeterRegistry(registry);
+        AlarmUtil.CLUSTER = "";
+    }
+
+    @AfterEach
+    void tearDown() {
+        AlarmMetrics.clearMeterRegistry();
+        AlarmUtil.CLUSTER = "";
+    }
+
+    @Test
+    void normalizeKeywordUsesPrefixBeforeColon() {
+        assertThat(AlarmMetrics.normalizeKeyword("CommonLogFilter-getQueryParams: found {}"))
+                .isEqualTo("commonlogfilter-getqueryparams");
+        assertThat(AlarmMetrics.normalizeKeyword("no-colon message")).isEqualTo("no-colonmessage");
+        assertThat(AlarmMetrics.normalizeKeyword("")).isEqualTo(AlarmMetrics.KEYWORD_UNKNOWN);
+        assertThat(AlarmMetrics.normalizeKeyword(null)).isEqualTo(AlarmMetrics.KEYWORD_UNKNOWN);
+        assertThat(AlarmMetrics.normalizeKeyword(":::")).isEqualTo(AlarmMetrics.KEYWORD_UNKNOWN);
+    }
+
+    @Test
+    void normalizeKeywordTruncatesToMaxLength() {
+        String longPrefix = "a".repeat(80) + ": rest";
+        assertThat(AlarmMetrics.normalizeKeyword(longPrefix)).hasSize(64);
+    }
+
+    @Test
+    void normalizeGroupsStripsClusterAndDefaultsToNone() {
+        AlarmUtil.CLUSTER = "-prod";
+        assertThat(AlarmMetrics.normalizeGroups(Set.of("rd-prod", "op-prod")))
+                .containsExactlyInAnyOrder("rd", "op");
+        assertThat(AlarmMetrics.normalizeGroups(Set.of())).containsExactly(AlarmMetrics.GROUP_NONE);
+        assertThat(AlarmMetrics.normalizeGroups(null)).containsExactly(AlarmMetrics.GROUP_NONE);
+    }
+
+    @Test
+    void fatalIncrementsPerGroupWithTags() {
+        AlarmUtil.fatal("DemoService-check: boom {}", Set.of("rd", "op"), true, "x");
+
+        assertThat(counter("rd", "fatal", "true", "demoservice-check").count()).isEqualTo(1.0);
+        assertThat(counter("op", "fatal", "true", "demoservice-check").count()).isEqualTo(1.0);
+        assertThat(findCounter("none", "fatal", "true", "demoservice-check")).isNull();
+    }
+
+    @Test
+    void fatalWithoutGroupsUsesNone() {
+        AlarmUtil.fatal("PlainAlarm without brackets");
+
+        assertThat(counter("none", "fatal", "false", "plainalarmwithoutbrackets").count()).isEqualTo(1.0);
+    }
+
+    @Test
+    void accumulatedUsesAccumulatedType() {
+        AlarmUtil.errorAccumulatedFatal(0, 1, TimeUnit.MINUTES, "ThrottleSvc-run: overflow");
+
+        assertThat(counter("none", "accumulated", "false", "alarmthreshold").count()).isEqualTo(1.0);
+        assertThat(findCounter("none", "fatal", "false", "alarmthreshold")).isNull();
+    }
+
+    private Counter counter(String group, String type, String unique, String keyword) {
+        Counter c = findCounter(group, type, unique, keyword);
+        assertThat(c).as("counter %s/%s/%s/%s", group, type, unique, keyword).isNotNull();
+        return c;
+    }
+
+    private Counter findCounter(String group, String type, String unique, String keyword) {
+        return registry.find(AlarmMetrics.METRIC_NAME)
+                .tags(TAGS(group, type, unique, keyword))
+                .counter();
+    }
+
+    private static Iterable<Tag> TAGS(String group, String type, String unique, String keyword) {
+        return java.util.List.of(
+                Tag.of(AlarmMetrics.TAG_GROUP, group),
+                Tag.of(AlarmMetrics.TAG_TYPE, type),
+                Tag.of(AlarmMetrics.TAG_UNIQUE, unique),
+                Tag.of(AlarmMetrics.TAG_KEYWORD, keyword)
+        );
+    }
+}
