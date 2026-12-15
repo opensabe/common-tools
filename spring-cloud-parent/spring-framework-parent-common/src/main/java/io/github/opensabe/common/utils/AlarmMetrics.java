@@ -37,6 +37,7 @@ final class AlarmMetrics {
     static final String TYPE_FATAL = "fatal";
     static final String TYPE_ACCUMULATED = "accumulated";
     static final String GROUP_NONE = "none";
+    static final String GROUP_OTHER = "other";
     static final String KEYWORD_UNKNOWN = "unknown";
 
     private static final int KEYWORD_MAX_LEN = 64;
@@ -83,21 +84,38 @@ final class AlarmMetrics {
             return Set.of(GROUP_NONE);
         }
         String cluster = AlarmUtil.CLUSTER == null ? "" : AlarmUtil.CLUSTER;
+        String clusterSuffix = cluster.toLowerCase(Locale.ROOT);
         Set<String> normalized = new LinkedHashSet<>();
         for (String raw : groups) {
             if (raw == null || raw.isBlank()) {
                 continue;
             }
             String group = raw.trim().toLowerCase(Locale.ROOT);
-            if (!cluster.isEmpty() && group.endsWith(cluster.toLowerCase(Locale.ROOT))) {
-                group = group.substring(0, group.length() - cluster.length());
+            if (!clusterSuffix.isEmpty() && group.endsWith(clusterSuffix)) {
+                group = group.substring(0, group.length() - clusterSuffix.length());
             }
             if (group.isEmpty()) {
                 continue;
             }
-            normalized.add(group);
+            normalized.add(boundGroupTag(group));
         }
         return normalized.isEmpty() ? Set.of(GROUP_NONE) : Collections.unmodifiableSet(normalized);
+    }
+
+    /**
+     * Bound metric {@code group} tags to {@link AlarmUtil#ALL_GROUPS} (or a single known base
+     * match). Client-influenced values such as {@code rd-000001} collapse to {@code rd}/{@code other}.
+     */
+    static String boundGroupTag(String group) {
+        if (AlarmUtil.ALL_GROUPS.contains(group)) {
+            return group;
+        }
+        for (String known : AlarmUtil.ALL_GROUPS) {
+            if (group.startsWith(known) || group.endsWith(known)) {
+                return known;
+            }
+        }
+        return GROUP_OTHER;
     }
 
     static String normalizeKeyword(String template) {

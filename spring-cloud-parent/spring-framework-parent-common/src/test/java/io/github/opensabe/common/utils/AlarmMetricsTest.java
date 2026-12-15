@@ -71,6 +71,14 @@ class AlarmMetricsTest {
     }
 
     @Test
+    void normalizeGroupsBoundsClientControlledValues() {
+        assertThat(AlarmMetrics.normalizeGroups(Set.of("rd-000001", "weird")))
+                .containsExactlyInAnyOrder("rd", AlarmMetrics.GROUP_OTHER);
+        assertThat(AlarmMetrics.boundGroupTag("project1pm")).isEqualTo("pm");
+        assertThat(AlarmMetrics.boundGroupTag("rd")).isEqualTo("rd");
+    }
+
+    @Test
     void fatalIncrementsPerGroupWithTags() {
         AlarmUtil.fatal("DemoService-check: boom {}", Set.of("rd", "op"), true, "x");
 
