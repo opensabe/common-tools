@@ -6,7 +6,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>3.5.7</version>
+        <version>3.5.16</version>
         <relativePath/> <!-- lookup parent from repository -->
     </parent>
 
@@ -22,7 +22,11 @@
     <properties>
         <netty.version>4.1.139.Final</netty.version>
         <tomcat.version>10.1.62</tomcat.version>
+        <!-- Boot 3.5.16 defaults to 2.3.24; keep 2.3.27 for CVE-2026-5680/15561/15554 -->
         <undertow.version>2.3.27.Final</undertow.version>
+        <!-- Boot 3.5.16 brings 2.21.4; pin 2.21.7 for remaining jackson-databind CVEs -->
+        <jackson-bom.version>2.21.7</jackson-bom.version>
+        <log4j2.version>2.25.4</log4j2.version>
     </properties>
 
     <!--仅单向指定 parent 与模块关系，将 deploy 属性放在当前 common-tools 下-->
@@ -62,7 +66,7 @@
             <dependency>
                 <groupId>org.springframework.cloud</groupId>
                 <artifactId>spring-cloud-dependencies</artifactId>
-                <version>2025.0.0</version>
+                <version>2025.0.1</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
