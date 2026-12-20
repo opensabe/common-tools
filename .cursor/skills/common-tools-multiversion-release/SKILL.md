@@ -52,14 +52,24 @@ ahead of its tag, restore with
 1. From the latest tip of that line, create branch `v{version}`.
 2. Apply the fix and bump versions. Commit message style: `release X.Y.Z` on
    main line, `final X.Y.Z.W` on LTS.
-3. Push the branch. Create GitHub Release with the **same** name as the branch
-   and tag (`v{version}`), target = that branch:
+3. Push the branch and wait for CI on that tip.
+4. **Release gate (required):**
+   - List **all** Actions runs for that tip (`gh run list --branch v{version}`)
+     and show each workflow name, conclusion, URL, and that `headSha` matches
+     the tip commit. Do not omit failures.
+   - Related tip CI (at least `Java CI with Maven`) must be `success`.
+     Maven Package green alone is **not** enough (it uses `-DskipTests`).
+   - **Stop and wait for explicit human confirmation** before creating the
+     Release (e.g. user says "确认发 v1.0.4.34"). Do not `gh release create`
+     until confirmed.
+5. Only after confirmation, create GitHub Release with the **same** name as the
+   branch and tag (`v{version}`), target = that branch:
    ```bash
    gh release create "v{version}" --target "v{version}" --title "release {version}" --notes "..."
    ```
-4. Release `created` triggers `.github/workflows/maven-publish.yml`
+6. Release `created` triggers `.github/workflows/maven-publish.yml`
    (`mvn -DskipTests deploy -P maven-central`). Watch that workflow.
-5. Never reuse a non-SNAPSHOT Maven Central version. If a tag/Release already
+7. Never reuse a non-SNAPSHOT Maven Central version. If a tag/Release already
    exists for that version, cut the next patch instead.
 
 
@@ -75,8 +85,10 @@ ahead of its tag, restore with
 
 ```
 - [ ] git fetch; confirm latest tip per line
-- [ ] fix applied on each line (no main→LTS merge)
+- [ ] fix applied on each line (no main→LTS merge; no commits on old tips)
 - [ ] only project version strings replaced
+- [ ] tip branch pushed; Java CI (and other tip Actions) listed and green
+- [ ] human confirmed release after reviewing the CI list
 - [ ] branch + tag + Release all named v{version}
 - [ ] Maven Package workflow green
 - [ ] update "Latest released" table in this skill (on main only)
