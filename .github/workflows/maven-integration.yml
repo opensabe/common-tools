@@ -40,9 +40,10 @@ jobs:
         docker version
         docker info
         sudo chmod 666 /var/run/docker.sock || true
+        ls -l /var/run/docker.sock
     - name: Build with Maven
       env:
-        TESTCONTAINERS_RYUK_DISABLED: "false"
+        TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE: /var/run/docker.sock
         DOCKER_HOST: unix:///var/run/docker.sock
       run: mvn -B clean verify
 
