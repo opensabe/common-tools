@@ -1,7 +1,36 @@
+/*
+ * Copyright 2025 opensabe-tech
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package io.github.opensabe.common.utils;
+
+import java.time.LocalDateTime;
+import java.util.HashSet;
+import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import org.apache.logging.log4j.message.Message;
+import org.apache.logging.log4j.message.MessageFactory;
 
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.LoadingCache;
+
 import io.github.opensabe.common.observation.UnifiedObservationFactory;
 import io.github.opensabe.common.utils.json.JsonUtil;
 import io.micrometer.observation.Observation;
@@ -12,17 +41,6 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.extern.log4j.Log4j2;
-import org.apache.logging.log4j.message.Message;
-import org.apache.logging.log4j.message.MessageFactory;
-
-import java.time.LocalDateTime;
-import java.util.HashSet;
-import java.util.Objects;
-import java.util.Set;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * 目前 ops 报警，针对 app.log 仅收集 error 级别，聚合统计个数报警到 rd
@@ -34,6 +52,204 @@ import java.util.regex.Pattern;
  */
 @Log4j2
 public class AlarmUtil {
+
+    public static String CLUSTER = "";
+
+    //实现一个近似于固定窗口（非滑动窗口）的报警，即报警第一次出现之后 Interval 时间内如果超过多少次就会报警，报警后清空
+    private static final LoadingCache<Interval, LoadingCache<String, AtomicInteger>> ERROR_CACHE =
+            Caffeine.newBuilder().build(k -> {
+                return Caffeine.newBuilder().expireAfterWrite(k.interval, k.timeUnit)
+                        .build(s -> new AtomicInteger(0));
+            });
+    private static final Pattern UNIQUE_PATTERN = Pattern.compile("\\bUNIQUE\\b", Pattern.CASE_INSENSITIVE);
+    /** Known alarm routing groups; also used to bound Prometheus {@code group} tag cardinality. */
+    static final Set<String> ALL_GROUPS = Set.of(
+            "pm", "op", "mk", "rd", "td", "ad", "pr", "fm", "qa", "cs", "frt", "and", "ios"
+    );
+    private static final Pattern EXTRACT_GROUP_PATTERN = Pattern.compile("\\[(.*?)\\]");
+
+    /**
+     * 默认 5 分钟内超过 5 次就会报警
+     *
+     * @param message
+     * @param params
+     */
+    public static void errorAccumulatedFatal(String message, Object... params) {
+        errorAccumulatedFatal(5, 5, TimeUnit.MINUTES, message, params);
+    }
+
+    public static void errorAccumulatedFatal(int threshold, long interval, TimeUnit timeUnit, String message, Object... params) {
+        LoadingCache<String, AtomicInteger> cache = ERROR_CACHE.get(Interval.builder().interval(interval).timeUnit(timeUnit).build());
+        AtomicInteger atomicInteger = cache.get(message);
+        int count = atomicInteger.incrementAndGet();
+        if (count > threshold) {
+            atomicInteger.set(0);
+            log.warn("AlarmUtil-errorAccumulatedFatal: Threshold {}[{}{}] reached, therefore output as fatal", threshold, interval, timeUnit);
+            fatalInternal(AlarmMetrics.TYPE_ACCUMULATED,
+                    "[AlarmThreshold: {} times in {} {}]" + message, null, null, threshold, interval, timeUnit, params);
+        } else {
+            log.warn("[AlarmUtil-errorAccumulatedFatal: Threshold {}[{}{}] not reached, therefore output as warn not as fatal or error]" + message, threshold, interval, timeUnit, params);
+        }
+    }
+
+    public static void fatal(String message, Object... params) {
+        fatalInternal(AlarmMetrics.TYPE_FATAL, message, null, null, params);
+    }
+
+    private static Pair<String, String> analysisTraceSpan() {
+        try {
+            UnifiedObservationFactory unifiedObservationFactory = SpringUtil.getBean(UnifiedObservationFactory.class);
+            if (Objects.nonNull(unifiedObservationFactory)) {
+                Observation currentObservation = unifiedObservationFactory.getCurrentObservation();
+                if (Objects.nonNull(currentObservation)) {
+                    TraceContext traceContext = UnifiedObservationFactory.getTraceContext(currentObservation);
+                    return Pair.of(traceContext.traceId(), traceContext.spanId());
+                }
+            }
+        } catch (Throwable throwable) {
+
+        }
+
+        return Pair.of("", "");
+    }
+
+    public static void fatal(String message, Set<String> groups, Boolean unique, Object... params) {
+        fatalInternal(AlarmMetrics.TYPE_FATAL, message, groups, unique, params);
+    }
+
+    private static void fatalInternal(String type, String message, Set<String> groups, Boolean unique, Object... params) {
+        final boolean explicit = groups != null;
+        final String logMessage = explicit
+                ? groups.toString() + " " + (Boolean.TRUE.equals(unique) ? "UNIQUE " : "") + message
+                : message;
+        log.fatal(logMessage, params);
+        Pair<String, String> traceSpan = analysisTraceSpan();
+        MessageFactory messageFactory = AlarmLog.log.getMessageFactory();
+        Message messageAlarmLog = messageFactory.newMessage(message, params);
+        String formattedMessage = messageAlarmLog.getFormattedMessage();
+        Boolean uniqueValue = explicit ? unique : hasUnique(formattedMessage);
+        Set<String> groupValue = explicit ? groups : extractGroup(formattedMessage);
+        AlarmLogContent alarmLogContent = AlarmLogContent
+                .builder()
+                .unique(uniqueValue)
+                .group(groupValue)
+                .content(formattedMessage)
+                .traceId(traceSpan.left())
+                .spanId(traceSpan.right())
+                .template(message)
+                .build();
+        AlarmLog.log.fatal(JsonUtil.toJSONString(alarmLogContent));
+        AlarmMetrics.record(type, groupValue, uniqueValue, message);
+    }
+
+    public static class Group extends HashSet<String> {
+
+        @JsonIgnore
+        private final String cluster;
+
+        private Group(String cluster) {
+            this.cluster = cluster;
+        }
+
+        public static Group builder (String cluster) {
+            return new Group(cluster);
+        }
+        public static Group builder () {
+            return new Group(CLUSTER);
+        }
+
+
+        @Override
+        public boolean add(String string) {
+            return super.add(string+CLUSTER);
+        }
+
+        public Group pm() {
+            add("pm");
+            return this;
+        }
+
+        public Group op() {
+            add("op");
+            return this;
+        }
+
+        public Group mk() {
+            add("mk");
+            return this;
+        }
+        public Group rd() {
+            add("rd");
+            return this;
+        }
+
+        public Group td() {
+            add("td");
+            return this;
+        }
+
+        public Group ad() {
+            add("ad");
+            return this;
+        }
+
+        public Group pr() {
+            add("pr");
+            return this;
+        }
+
+
+
+
+    }
+
+    public static Boolean hasUnique(String searchString) {
+        // 创建 Matcher 对象
+        Matcher matcher = UNIQUE_PATTERN.matcher(searchString);
+        // 进行匹配
+        if (matcher.find()) {
+            return Boolean.TRUE;
+        } else {
+            return Boolean.FALSE;
+        }
+    }
+
+    public static Set<String> extractGroup(String searchString) {
+        // 创建 Matcher 对象
+        Matcher matcher = EXTRACT_GROUP_PATTERN.matcher(searchString);
+
+        // 创建一个集合来存放提取的值
+        Set<String> values = new HashSet<>();
+
+        // 查找匹配的内容并提取每个方括号中的值，直到匹配
+        while (matcher.find()) {
+            // 获取匹配到的内容（去掉方括号）
+            boolean find = false;
+            String content = matcher.group(1);
+            // 根据逗号分割内容并放入集合中
+            for (String s : content.split(",")) {
+                s = s.trim().toLowerCase();
+                // 如果匹配上组，则加入，并且标记找到了
+                if (ALL_GROUPS.contains(s)) {
+                    find = true;
+                    values.add(s+CLUSTER);
+                } else {
+                    // 尝试部分匹配，可以匹配到比如 project1pm，project2op, pmproject3 这种
+                    for (String group : ALL_GROUPS) {
+                        if (s.startsWith(group) || s.endsWith(group)) {
+                            find = true;
+                            values.add(s);
+                            break;
+                        }
+                    }
+                }
+            }
+            if (find) {
+                break;
+            }
+        }
+        return values;
+    }
 
     @Log4j2
     public static class AlarmLog {
@@ -66,13 +282,6 @@ public class AlarmUtil {
         private LocalDateTime localDateTime = LocalDateTime.now();
     }
 
-    //实现一个近似于固定窗口（非滑动窗口）的报警，即报警第一次出现之后 Interval 时间内如果超过多少次就会报警，报警后清空
-    private static final LoadingCache<Interval, LoadingCache<String, AtomicInteger>> ERROR_CACHE =
-            Caffeine.newBuilder().build(k -> {
-                return Caffeine.newBuilder().expireAfterWrite(k.interval, k.timeUnit)
-                        .build(s -> new AtomicInteger(0));
-            });
-
     @Data
     @Builder
     @AllArgsConstructor
@@ -81,126 +290,4 @@ public class AlarmUtil {
         private final TimeUnit timeUnit;
     }
 
-    /**
-     * 默认 5 分钟内超过 5 次就会报警
-     * @param message
-     * @param params
-     */
-    public static void errorAccumulatedFatal(String message, Object... params) {
-        errorAccumulatedFatal(5, 5, TimeUnit.MINUTES, message, params);
-    }
-
-    public static void errorAccumulatedFatal(int threshold, long interval, TimeUnit timeUnit, String message, Object... params) {
-        LoadingCache<String, AtomicInteger> cache = ERROR_CACHE.get(Interval.builder().interval(interval).timeUnit(timeUnit).build());
-        AtomicInteger atomicInteger = cache.get(message);
-        int count = atomicInteger.incrementAndGet();
-        if (count > threshold) {
-            atomicInteger.set(0);
-            log.warn("AlarmUtil-errorAccumulatedFatal: Threshold {}[{}{}] reached, therefore output as fatal", threshold, interval, timeUnit);
-            fatal("[AlarmThreshold: {} times in {} {}]" + message, threshold, interval, timeUnit, params);
-        } else {
-            log.warn("[AlarmUtil-errorAccumulatedFatal: Threshold {}[{}{}] not reached, therefore output as warn not as fatal or error]" + message, threshold, interval, timeUnit, params);
-        }
-    }
-
-    public static void fatal(String message, Object... params) {
-        log.fatal(message, params);
-        Pair<String, String> traceSpan = analysisTraceSpan();
-
-        MessageFactory messageFactory = AlarmLog.log.getMessageFactory();
-        Message messageAlarmLog = messageFactory.newMessage(message, params);
-        String formattedMessage = messageAlarmLog.getFormattedMessage();
-        AlarmLogContent alarmLogContent = AlarmLogContent
-                .builder()
-                .unique(hasUnique(formattedMessage))
-                .group(extractGroup(formattedMessage))
-                .content(formattedMessage)
-                .traceId(traceSpan.left())
-                .spanId(traceSpan.right())
-                .template(message)
-                .build();
-        AlarmLog.log.fatal(JsonUtil.toJSONString(alarmLogContent));
-    }
-
-    private static Pair<String, String> analysisTraceSpan() {
-        try {
-            UnifiedObservationFactory unifiedObservationFactory = SpringUtil.getBean(UnifiedObservationFactory.class);
-            if (Objects.nonNull(unifiedObservationFactory)) {
-                Observation currentObservation = unifiedObservationFactory.getCurrentObservation();
-                if (Objects.nonNull(currentObservation)) {
-                    TraceContext traceContext = UnifiedObservationFactory.getTraceContext(currentObservation);
-                    return Pair.of(traceContext.traceId(), traceContext.spanId());
-                }
-            }
-        } catch (Throwable throwable) {
-
-        }
-
-        return Pair.of("", "");
-    }
-
-    public static void fatal(String message, Set<String> groups, Boolean unique, Object... params) {
-        final String messageResult = groups.toString() + " " + (unique ? "UNIQUE" : "") + message;
-        log.fatal(messageResult, params);
-        Pair<String, String> traceSpan = analysisTraceSpan();
-        MessageFactory messageFactory = AlarmLog.log.getMessageFactory();
-        Message messageAlarmLog = messageFactory.newMessage(message, params);
-        String formattedMessage = messageAlarmLog.getFormattedMessage();
-        AlarmLogContent alarmLogContent = AlarmLogContent
-                .builder()
-                .unique(unique)
-                .group(groups)
-                .content(formattedMessage)
-                .traceId(traceSpan.left())
-                .spanId(traceSpan.right())
-                .template(message)
-                .build();
-        AlarmLog.log.fatal(JsonUtil.toJSONString(alarmLogContent));
-    }
-
-    private static final Pattern UNIQUE_PATTERN = Pattern.compile("\\bUNIQUE\\b", Pattern.CASE_INSENSITIVE);
-
-    public static Boolean hasUnique(String searchString) {
-        // 创建 Matcher 对象
-        Matcher matcher = UNIQUE_PATTERN.matcher(searchString);
-        // 进行匹配
-        if (matcher.find()) {
-            return Boolean.TRUE;
-        } else {
-            return Boolean.FALSE;
-        }
-    }
-
-    private static final Set<String> ALL_GROUPS = Set.of(
-            "pm", "op", "mk", "rd", "td", "ad", "pr"
-    );
-    private static final Pattern EXTRACT_GROUP_PATTERN = Pattern.compile("\\[(.*?)\\]");
-
-    public static Set<String> extractGroup(String searchString) {
-        // 创建 Matcher 对象
-        Matcher matcher = EXTRACT_GROUP_PATTERN.matcher(searchString);
-
-        // 创建一个集合来存放提取的值
-        Set<String> values = new HashSet<>();
-
-        // 查找匹配的内容并提取每个方括号中的值，直到匹配
-        while (matcher.find()) {
-            // 获取匹配到的内容（去掉方括号）
-            boolean find = false;
-            String content = matcher.group(1);
-            // 根据逗号分割内容并放入集合中
-            for (String s : content.split(",")) {
-                s = s.trim().toLowerCase();
-                // 如果匹配上组，则加入，并且标记找到了
-                if (ALL_GROUPS.contains(s)) {
-                    find = true;
-                    values.add(s);
-                }
-            }
-            if (find) {
-                break;
-            }
-        }
-        return values;
-    }
 }
