@@ -240,6 +240,14 @@
                 <scope>import</scope>
             </dependency>
 
+            <!-- TC 2.x shades jackson-databind but loads jackson-annotations from the classpath;
+                 Boot 3.0.x keeps annotations at 2.14.x which lacks READ_UNKNOWN_ENUM_VALUES_USING_DEFAULT_VALUE. -->
+            <dependency>
+                <groupId>com.fasterxml.jackson.core</groupId>
+                <artifactId>jackson-annotations</artifactId>
+                <version>2.15.4</version>
+            </dependency>
+
             <dependency>
                 <groupId>io.github.opensabe-tech</groupId>
                 <artifactId>spring-boot-starter-location</artifactId>

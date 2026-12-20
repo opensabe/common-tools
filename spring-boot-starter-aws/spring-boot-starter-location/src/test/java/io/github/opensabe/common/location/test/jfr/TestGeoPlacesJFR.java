@@ -19,7 +19,6 @@ import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.moditect.jfrunit.JfrEvents;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.actuate.observability.AutoConfigureObservability;
-import org.testcontainers.shaded.org.yaml.snakeyaml.util.ArrayUtils;
 import software.amazon.awssdk.services.geoplaces.model.ReverseGeocodeResponse;
 
 import java.lang.reflect.Array;
