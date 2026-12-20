@@ -248,6 +248,14 @@
                 <version>2.15.4</version>
             </dependency>
 
+            <!-- TC 2.x pulls commons-compress 1.28+ which calls ArrayFill (commons-lang3 >= 3.14);
+                 Boot 3.0.x still manages 3.12.0. -->
+            <dependency>
+                <groupId>org.apache.commons</groupId>
+                <artifactId>commons-lang3</artifactId>
+                <version>3.17.0</version>
+            </dependency>
+
             <dependency>
                 <groupId>io.github.opensabe-tech</groupId>
                 <artifactId>spring-boot-starter-location</artifactId>
