@@ -1,0 +1,2 @@
+org.springframework.boot.env.EnvironmentPostProcessor=\
+io.github.opensabe.spring.cloud.parent.gateway.env.GatewaySecurityDefaultsEnvironmentPostProcessor
