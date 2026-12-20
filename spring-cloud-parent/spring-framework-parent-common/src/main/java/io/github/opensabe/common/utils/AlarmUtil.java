@@ -16,9 +16,12 @@
 package io.github.opensabe.common.utils;
 
 import java.time.LocalDateTime;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
@@ -62,11 +65,66 @@ public class AlarmUtil {
                         .build(s -> new AtomicInteger(0));
             });
     private static final Pattern UNIQUE_PATTERN = Pattern.compile("\\bUNIQUE\\b", Pattern.CASE_INSENSITIVE);
-    /** Known alarm routing groups; also used to bound Prometheus {@code group} tag cardinality. */
-    static final Set<String> ALL_GROUPS = Set.of(
-            "pm", "op", "mk", "rd", "td", "ad", "pr", "fm", "qa", "cs", "frt", "and", "ios"
-    );
+    /**
+     * Alarm group whitelist (preset + externally registered). Also used to bound Prometheus
+     * {@code group} tag cardinality. Preset groups are seeded at class load; callers may only
+     * append via {@link #registerGroup(String)} / {@link #registerGroups(String...)}.
+     */
+    static final Set<String> ALL_GROUPS = ConcurrentHashMap.newKeySet();
+
+    static {
+        ALL_GROUPS.addAll(Set.of(
+                "pm", "op", "mk", "rd", "td", "ad", "pr", "fm", "qa", "cs", "frt", "and", "ios"
+        ));
+    }
+
     private static final Pattern EXTRACT_GROUP_PATTERN = Pattern.compile("\\[(.*?)\\]");
+
+    /**
+     * Register an additional alarm group. Idempotent; preset groups cannot be removed.
+     *
+     * @param group group name (will be trimmed and lower-cased)
+     * @throws IllegalArgumentException if blank or contains ',', '[', or ']'
+     */
+    public static void registerGroup(String group) {
+        ALL_GROUPS.add(normalizeAndValidateGroup(group));
+    }
+
+    /**
+     * Register multiple additional alarm groups. Idempotent.
+     *
+     * @param groups group names
+     * @throws IllegalArgumentException if any name is invalid
+     */
+    public static void registerGroups(String... groups) {
+        if (groups == null) {
+            throw new IllegalArgumentException("groups must not be null");
+        }
+        for (String group : groups) {
+            registerGroup(group);
+        }
+    }
+
+    /**
+     * Unmodifiable view of all registered alarm groups (preset + externally registered).
+     */
+    public static Set<String> getAllGroups() {
+        return Collections.unmodifiableSet(ALL_GROUPS);
+    }
+
+    private static String normalizeAndValidateGroup(String group) {
+        if (group == null || group.isBlank()) {
+            throw new IllegalArgumentException("group must not be null or blank");
+        }
+        String normalized = group.trim().toLowerCase(Locale.ROOT);
+        if (normalized.isEmpty()) {
+            throw new IllegalArgumentException("group must not be blank");
+        }
+        if (normalized.indexOf(',') >= 0 || normalized.indexOf('[') >= 0 || normalized.indexOf(']') >= 0) {
+            throw new IllegalArgumentException("group must not contain ',', '[' or ']': " + group);
+        }
+        return normalized;
+    }
 
     /**
      * 默认 5 分钟内超过 5 次就会报警
