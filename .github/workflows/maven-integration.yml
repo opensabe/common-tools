@@ -33,7 +33,16 @@ jobs:
       uses: actions/setup-java@v3
       with:
         java-version: '17'
-        distribution: 'adopt'
+        distribution: 'temurin'
         cache: maven
+    - name: Verify Docker for Testcontainers
+      run: |
+        docker version
+        docker info
+        sudo chmod 666 /var/run/docker.sock || true
     - name: Build with Maven
+      env:
+        TESTCONTAINERS_RYUK_DISABLED: "false"
+        DOCKER_HOST: unix:///var/run/docker.sock
       run: mvn -B clean verify
+
