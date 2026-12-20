@@ -23,6 +23,16 @@ Always `git fetch origin --tags` first. Confirm the latest tip by checking that
 branch tip and tag tip are the same commit. Do not merge `main` into LTS lines.
 Do not move or force-push existing tags.
 
+**Released tip branches are immutable.** For each cut `v{version}`,
+`refs/heads/v{version}` and `refs/tags/v{version}` must stay on the same commit
+forever. Never merge a PR into an already-released tip (e.g. do not use
+`v1.0.4.31` as the merge base that advances that branch). Open the next patch
+on a **new** branch `v{next}` (or `feat/...` that becomes `v{next}`), then
+`gh release create` targeting that new branch only. If a tip branch drifts
+ahead of its tag, restore with
+`git push --force-with-lease origin refs/tags/vX.Y.Z:refs/heads/vX.Y.Z`
+(tags themselves stay untouched).
+
 ## Version bump rules
 
 - Project version is hardcoded in module `pom.xml` parent `<version>`, some
