@@ -33,10 +33,10 @@
         <opensabe.version>2.1.8-SNAPSHOT</opensabe.version>
 
         <!-- CVE hardening: patch Boot-managed deps (also set on root aggregator) -->
-        <netty.version>4.1.139.Final</netty.version>
-        <tomcat.version>10.1.62</tomcat.version>
+        <netty.version>4.1.140.Final</netty.version>
+        <tomcat.version>10.1.63</tomcat.version>
         <undertow.version>2.3.27.Final</undertow.version>
-        <jackson-bom.version>2.21.7</jackson-bom.version>
+        <jackson-bom.version>2.21.10</jackson-bom.version>
         <log4j2.version>2.25.4</log4j2.version>
 
         <disruptor.version>4.0.0</disruptor.version>

@@ -36,12 +36,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ManagedDependencyVersionsIT {
 
     // Keep in sync with root pom.xml / spring-cloud-parent/pom.xml overrides.
-    static final String NETTY = "4.1.139.Final";
-    static final String TOMCAT = "10.1.62";
+    static final String NETTY = "4.1.140.Final";
+    static final String TOMCAT = "10.1.63";
     static final String UNDERTOW = "2.3.27.Final";
     // Updated together with BOM bumps in residual CVE hardening.
     static final String GUAVA = "33.7.2-jre";
-    static final String JACKSON = "2.21.7";
+    static final String JACKSON = "2.21.10";
     static final String LOG4J = "2.25.4";
 
     @Test
