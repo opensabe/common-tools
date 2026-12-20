@@ -14,8 +14,8 @@ description: >-
 | Line | Latest released (branch = tag) | Next patch |
 |---|---|---|
 | main | `v2.1.8` (`2.1.8`) | cut `v2.1.X`, then leave main at `2.1.(X+1)-SNAPSHOT` (now `2.1.9-SNAPSHOT`) |
-| 1.0.4 LTS | `v1.0.4.31` | `v1.0.4.32` (releasing) |
-| 1.0.8 LTS | `v1.0.8.11` | `v1.0.8.12` (releasing) |
+| 1.0.4 LTS | `v1.0.4.32` | `v1.0.4.33` |
+| 1.0.8 LTS | `v1.0.8.12` | `v1.0.8.13` |
 
 Update this table after every successful release.
 
