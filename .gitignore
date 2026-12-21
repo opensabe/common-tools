@@ -37,3 +37,6 @@ build/
 ### Mac OS ###
 .DS_Store
 /.profileconfig.json
+
+# local alarm/test logs with unresolved property paths
+**/\${LOG_ROOT}/
