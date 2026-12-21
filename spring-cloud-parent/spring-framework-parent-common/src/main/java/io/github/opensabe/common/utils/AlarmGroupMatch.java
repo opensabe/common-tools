@@ -19,9 +19,14 @@ package io.github.opensabe.common.utils;
  * Shared alarm-group token matching for {@link AlarmUtil#extractGroup(String)} and
  * {@link AlarmMetrics#boundGroupTag(String)}.
  *
- * <p>Exact whitelist hits always match. Fuzzy {@code startsWith}/{@code endsWith} against short
- * codes is allowed only when the token contains a digit (e.g. {@code project1pm}), so English
- * words like {@code ImageUpload}/{@code award} do not collapse to {@code ad}/{@code rd}.
+ * <p>Exact whitelist hits always match. Fuzzy matching against short codes additionally requires:
+ * <ul>
+ *   <li>at least one ASCII digit in the token</li>
+ *   <li>no whitespace (blocks title phrases like {@code Alarm-V3 … Award})</li>
+ *   <li>a boundary at the join: suffix match only if the char before the code is digit/{@code -}/{@code _}
+ *       (blocks {@code …award} → {@code rd}); prefix match if the char after is digit/{@code -}/{@code _}
+ *       or the remainder contains a digit (keeps {@code pmproject3})</li>
+ * </ul>
  */
 final class AlarmGroupMatch {
 
@@ -36,23 +41,63 @@ final class AlarmGroupMatch {
     }
 
     /**
-     * Fuzzy prefix/suffix matching is gated on at least one ASCII digit in the token.
+     * Fuzzy matching requires a digit and forbids whitespace inside the token.
      */
     static boolean allowsFuzzy(String token) {
         if (token == null || token.isEmpty()) {
             return false;
         }
+        boolean hasDigit = false;
         for (int i = 0; i < token.length(); i++) {
             char c = token.charAt(i);
+            if (Character.isWhitespace(c)) {
+                return false;
+            }
             if (c >= '0' && c <= '9') {
-                return true;
+                hasDigit = true;
+            }
+        }
+        return hasDigit;
+    }
+
+    static boolean fuzzyMatchesKnown(String token, String known) {
+        return fuzzyStartsWith(token, known) || fuzzyEndsWith(token, known);
+    }
+
+    static boolean fuzzyStartsWith(String token, String known) {
+        if (known == null || known.isEmpty() || !token.startsWith(known) || token.length() <= known.length()) {
+            return false;
+        }
+        char next = token.charAt(known.length());
+        if (isBoundaryChar(next)) {
+            return true;
+        }
+        if (isAsciiLetter(next)) {
+            for (int i = known.length(); i < token.length(); i++) {
+                char c = token.charAt(i);
+                if (c >= '0' && c <= '9') {
+                    return true;
+                }
             }
         }
         return false;
     }
 
-    static boolean fuzzyMatchesKnown(String token, String known) {
-        return token.startsWith(known) || token.endsWith(known);
+    static boolean fuzzyEndsWith(String token, String known) {
+        if (known == null || known.isEmpty() || !token.endsWith(known) || token.length() <= known.length()) {
+            return false;
+        }
+        char prev = token.charAt(token.length() - known.length() - 1);
+        // Require digit/separator before the code — rejects English suffixes like "award" → "rd".
+        return isBoundaryChar(prev);
+    }
+
+    private static boolean isBoundaryChar(char c) {
+        return (c >= '0' && c <= '9') || c == '-' || c == '_';
+    }
+
+    private static boolean isAsciiLetter(char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
     }
 
     /**
@@ -76,8 +121,8 @@ final class AlarmGroupMatch {
         String best = null;
         boolean bestEnds = false;
         for (String known : knownGroups) {
-            boolean starts = token.startsWith(known);
-            boolean ends = token.endsWith(known);
+            boolean starts = fuzzyStartsWith(token, known);
+            boolean ends = fuzzyEndsWith(token, known);
             if (!starts && !ends) {
                 continue;
             }

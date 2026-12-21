@@ -99,6 +99,16 @@ class AlarmMetricsTest {
     }
 
     @Test
+    void boundGroupTagRejectsDigitPlusEnglishSuffixTitles() {
+        assertThat(AlarmMetrics.boundGroupTag("alarm-v3 multiple bets one award"))
+                .isEqualTo(AlarmMetrics.GROUP_OTHER);
+        assertThat(AlarmMetrics.boundGroupTag("alarm-hub_88 promo round award"))
+                .isEqualTo(AlarmMetrics.GROUP_OTHER);
+        assertThat(AlarmMetrics.boundGroupTag("alarm-v3-award")).isEqualTo(AlarmMetrics.GROUP_OTHER);
+        assertThat(AlarmMetrics.boundGroupTag("hub88award")).isEqualTo(AlarmMetrics.GROUP_OTHER);
+    }
+
+    @Test
     void fatalIncrementsPerGroupWithDisabledKeyword() {
         AlarmUtil.fatal("DemoService-check: boom {}", Set.of("rd", "op"), true, "x");
 

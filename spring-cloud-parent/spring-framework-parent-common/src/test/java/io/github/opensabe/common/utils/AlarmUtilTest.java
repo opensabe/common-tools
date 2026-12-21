@@ -32,6 +32,14 @@ public class AlarmUtilTest {
     }
 
     @Test
+    public void extractGroup_rejectsDigitPlusEnglishSuffixTitles() {
+        assertTrue(AlarmUtil.extractGroup("[Alarm-V3 Multiple Bets One Award] x").isEmpty());
+        assertTrue(AlarmUtil.extractGroup("[Alarm-HUB_88 Promo Round Award] x").isEmpty());
+        assertTrue(AlarmUtil.extractGroup("[Alarm-V3-Award] x").isEmpty());
+        assertTrue(AlarmUtil.extractGroup("[hub88award] x").isEmpty());
+    }
+
+    @Test
     public void extractGroup_digitGatedFuzzy() {
         assertEquals(Set.of("project1pm"), AlarmUtil.extractGroup("[project1pm] x"));
         assertEquals(Set.of("pmproject3"), AlarmUtil.extractGroup("[pmproject3] x"));
