@@ -25,6 +25,10 @@ import io.micrometer.core.instrument.MeterRegistry;
 
 /**
  * Low-cardinality Prometheus counters for {@link AlarmUtil} emissions.
+ *
+ * <p>By default the {@code keyword} tag is fixed to {@link #KEYWORD_DISABLED} so template text
+ * does not explode series cardinality. Call {@link AlarmUtil#setKeywordTagMode} with
+ * {@link AlarmUtil.KeywordTagMode#TEMPLATE} to opt into template-prefix keywords.
  */
 final class AlarmMetrics {
 
@@ -39,10 +43,13 @@ final class AlarmMetrics {
     static final String GROUP_NONE = "none";
     static final String GROUP_OTHER = "other";
     static final String KEYWORD_UNKNOWN = "unknown";
+    /** Fixed low-cardinality value when keyword tagging is {@link AlarmUtil.KeywordTagMode#DISABLED}. */
+    static final String KEYWORD_DISABLED = "na";
 
     private static final int KEYWORD_MAX_LEN = 64;
 
     private static volatile MeterRegistry meterRegistryOverride;
+    private static volatile AlarmUtil.KeywordTagMode keywordTagMode = AlarmUtil.KeywordTagMode.DISABLED;
 
     private AlarmMetrics() {
     }
@@ -55,13 +62,21 @@ final class AlarmMetrics {
         meterRegistryOverride = null;
     }
 
+    static void setKeywordTagMode(AlarmUtil.KeywordTagMode mode) {
+        keywordTagMode = mode == null ? AlarmUtil.KeywordTagMode.DISABLED : mode;
+    }
+
+    static AlarmUtil.KeywordTagMode getKeywordTagMode() {
+        return keywordTagMode;
+    }
+
     static void record(String type, Set<String> groups, Boolean unique, String template) {
         try {
             MeterRegistry registry = resolveRegistry();
             if (registry == null) {
                 return;
             }
-            String keyword = normalizeKeyword(template);
+            String keyword = resolveKeyword(template);
             String uniqueValue = Boolean.TRUE.equals(unique) ? "true" : "false";
             String safeType = TYPE_ACCUMULATED.equals(type) ? TYPE_ACCUMULATED : TYPE_FATAL;
             for (String group : normalizeGroups(groups)) {
@@ -79,6 +94,13 @@ final class AlarmMetrics {
         }
     }
 
+    static String resolveKeyword(String template) {
+        if (keywordTagMode != AlarmUtil.KeywordTagMode.TEMPLATE) {
+            return KEYWORD_DISABLED;
+        }
+        return normalizeKeyword(template);
+    }
+
     static Set<String> normalizeGroups(Set<String> groups) {
         if (groups == null || groups.isEmpty()) {
             return Set.of(GROUP_NONE);
@@ -90,7 +112,7 @@ final class AlarmMetrics {
             if (raw == null || raw.isBlank()) {
                 continue;
             }
-            String group = raw.trim().toLowerCase(Locale.ROOT);
+            String group = AlarmGroupMatch.normalizeToken(raw);
             if (!clusterSuffix.isEmpty() && group.endsWith(clusterSuffix)) {
                 group = group.substring(0, group.length() - clusterSuffix.length());
             }
@@ -105,29 +127,17 @@ final class AlarmMetrics {
     /**
      * Bound metric {@code group} tags to {@link AlarmUtil#ALL_GROUPS} (or a single known base
      * match). Client-influenced values such as {@code rd-000001} collapse to {@code rd}/{@code other}.
-     * When multiple known groups match via prefix/suffix, prefer the longest match and then
-     * {@code endsWith} (matches AlarmUtil patterns like {@code project1pm} → {@code pm}).
+     * Fuzzy prefix/suffix matching is digit-gated (same rule as {@link AlarmUtil#extractGroup}).
+     * When multiple known groups match, prefer the longest match and then {@code endsWith}.
      */
     static String boundGroupTag(String group) {
         if (AlarmUtil.ALL_GROUPS.contains(group)) {
             return group;
         }
-        String best = null;
-        boolean bestEnds = false;
-        for (String known : AlarmUtil.ALL_GROUPS) {
-            boolean starts = group.startsWith(known);
-            boolean ends = group.endsWith(known);
-            if (!starts && !ends) {
-                continue;
-            }
-            if (best == null
-                    || known.length() > best.length()
-                    || (known.length() == best.length() && ends && !bestEnds)
-                    || (known.length() == best.length() && ends == bestEnds && known.compareTo(best) < 0)) {
-                best = known;
-                bestEnds = ends;
-            }
+        if (!AlarmGroupMatch.allowsFuzzy(group)) {
+            return GROUP_OTHER;
         }
+        String best = AlarmGroupMatch.bestFuzzyKnown(group, AlarmUtil.ALL_GROUPS);
         return best == null ? GROUP_OTHER : best;
     }
 

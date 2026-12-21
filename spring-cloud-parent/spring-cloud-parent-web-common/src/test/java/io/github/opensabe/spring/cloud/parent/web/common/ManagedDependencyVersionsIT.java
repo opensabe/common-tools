@@ -21,6 +21,9 @@ import java.util.jar.JarFile;
 
 import org.junit.jupiter.api.Test;
 
+import org.apache.commons.lang3.StringUtils;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.google.common.base.Charsets;
 
 import io.netty.util.NettyRuntime;
@@ -29,7 +32,8 @@ import io.undertow.Undertow;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * LTS pin gate: Netty/Tomcat/Undertow/Guava (no Jackson 2.21 / Boot 3.5 sync).
+ * LTS pin gate: Netty/Tomcat/Undertow/Guava plus TC-driven jackson-annotations / commons-lang3
+ * (no Jackson 2.21 / Boot 3.5 sync). Annotations may be slightly newer than Boot 3.0.9 databind 2.14.
  */
 class ManagedDependencyVersionsIT {
 
@@ -37,6 +41,8 @@ class ManagedDependencyVersionsIT {
     static final String TOMCAT = "10.1.63";
     static final String UNDERTOW = "2.3.27.Final";
     static final String GUAVA = "33.7.2-jre";
+    static final String JACKSON_ANNOTATIONS = "2.15.4";
+    static final String COMMONS_LANG3 = "3.17.0";
 
     @Test
     void undertowPinned() {
@@ -61,6 +67,16 @@ class ManagedDependencyVersionsIT {
         }
         catch (ClassNotFoundException ignored) {
         }
+    }
+
+    @Test
+    void jacksonAnnotationsPinnedForTestcontainers() {
+        assertJarVersion(JsonProperty.class, "jackson-annotations", JACKSON_ANNOTATIONS);
+    }
+
+    @Test
+    void commonsLang3PinnedForTestcontainers() {
+        assertJarVersion(StringUtils.class, "commons-lang3", COMMONS_LANG3);
     }
 
     private static void assertJarVersion(Class<?> type, String artifactId, String expectedVersion) {

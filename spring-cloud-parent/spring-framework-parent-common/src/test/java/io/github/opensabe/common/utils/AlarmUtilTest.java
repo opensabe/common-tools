@@ -1,5 +1,6 @@
 package io.github.opensabe.common.utils;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.Set;
@@ -11,10 +12,30 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class AlarmUtilTest {
 
+    @AfterEach
+    void tearDown() {
+        AlarmUtil.CLUSTER = "";
+    }
+
     @Test
     public void extractGroup_presetGroups() {
         Set<String> groups = AlarmUtil.extractGroup("[rd,op] something went wrong");
         assertEquals(Set.of("rd", "op"), groups);
+    }
+
+    @Test
+    public void extractGroup_rejectsAlphabeticFalsePositives() {
+        assertTrue(AlarmUtil.extractGroup("[ImageUpload] boom").isEmpty());
+        assertTrue(AlarmUtil.extractGroup("[award] boom").isEmpty());
+        assertTrue(AlarmUtil.extractGroup("[upload] boom").isEmpty());
+        assertTrue(AlarmUtil.extractGroup("[failed] boom").isEmpty());
+    }
+
+    @Test
+    public void extractGroup_digitGatedFuzzy() {
+        assertEquals(Set.of("project1pm"), AlarmUtil.extractGroup("[project1pm] x"));
+        assertEquals(Set.of("pmproject3"), AlarmUtil.extractGroup("[pmproject3] x"));
+        assertEquals(Set.of("rd-000001"), AlarmUtil.extractGroup("[rd-000001] x"));
     }
 
     @Test

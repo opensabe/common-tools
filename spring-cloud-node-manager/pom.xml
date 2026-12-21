@@ -7,19 +7,19 @@
     <parent>
         <groupId>io.github.opensabe-tech</groupId>
         <artifactId>spring-cloud-parent</artifactId>
-        <version>1.0.4.34</version>
+        <version>1.0.4.35</version>
         <relativePath>../spring-cloud-parent/pom.xml</relativePath>
     </parent>
 
     <artifactId>spring-cloud-node-manager</artifactId>
-    <version>1.0.4.34</version>
+    <version>1.0.4.35</version>
     <name>${project.artifactId}</name>
     <description>${project.artifactId}</description>
     <packaging>jar</packaging>
 
     <properties>
-        <common-utils.version>1.0.4.34</common-utils.version>
-        <spring-boot-starter-redisson.version>1.0.4.34</spring-boot-starter-redisson.version>
+        <common-utils.version>1.0.4.35</common-utils.version>
+        <spring-boot-starter-redisson.version>1.0.4.35</spring-boot-starter-redisson.version>
     </properties>
 
     <dependencies>

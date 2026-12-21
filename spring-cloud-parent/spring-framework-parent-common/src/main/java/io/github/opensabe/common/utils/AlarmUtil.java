@@ -56,7 +56,38 @@ import lombok.extern.log4j.Log4j2;
 @Log4j2
 public class AlarmUtil {
 
+    /**
+     * Optional cluster suffix appended to exact alarm-group tokens written to alarm.log
+     * (via {@link #extractGroup(String)} and {@link Group#add(String)}).
+     * Default {@code ""} is a no-op. Non-empty values (e.g. {@code "-prod"}) change the literal
+     * group strings in logs; {@link AlarmMetrics} strips this suffix before bounding metric tags.
+     * Set at application bootstrap if needed.
+     */
     public static String CLUSTER = "";
+
+    /**
+     * Controls Prometheus {@code keyword} tag cardinality for {@code opensabe_alarm_total}.
+     * Default {@link KeywordTagMode#DISABLED} keeps the tag key but uses a fixed low-cardinality
+     * value; {@link KeywordTagMode#TEMPLATE} restores template-prefix keywords (higher cardinality).
+     */
+    public enum KeywordTagMode {
+        DISABLED,
+        TEMPLATE
+    }
+
+    /**
+     * @see KeywordTagMode
+     */
+    public static void setKeywordTagMode(KeywordTagMode mode) {
+        AlarmMetrics.setKeywordTagMode(mode);
+    }
+
+    /**
+     * @see KeywordTagMode
+     */
+    public static KeywordTagMode getKeywordTagMode() {
+        return AlarmMetrics.getKeywordTagMode();
+    }
 
     //实现一个近似于固定窗口（非滑动窗口）的报警，即报警第一次出现之后 Interval 时间内如果超过多少次就会报警，报警后清空
     private static final LoadingCache<Interval, LoadingCache<String, AtomicInteger>> ERROR_CACHE =
@@ -273,33 +304,25 @@ public class AlarmUtil {
     }
 
     public static Set<String> extractGroup(String searchString) {
-        // 创建 Matcher 对象
         Matcher matcher = EXTRACT_GROUP_PATTERN.matcher(searchString);
-
-        // 创建一个集合来存放提取的值
         Set<String> values = new HashSet<>();
 
-        // 查找匹配的内容并提取每个方括号中的值，直到匹配
         while (matcher.find()) {
-            // 获取匹配到的内容（去掉方括号）
             boolean find = false;
             String content = matcher.group(1);
-            // 根据逗号分割内容并放入集合中
-            for (String s : content.split(",")) {
-                s = s.trim().toLowerCase();
-                // 如果匹配上组，则加入，并且标记找到了
+            for (String part : content.split(",")) {
+                String s = AlarmGroupMatch.normalizeToken(part);
+                if (s.isEmpty()) {
+                    continue;
+                }
                 if (ALL_GROUPS.contains(s)) {
                     find = true;
-                    values.add(s+CLUSTER);
-                } else {
-                    // 尝试部分匹配，可以匹配到比如 project1pm，project2op, pmproject3 这种
-                    for (String group : ALL_GROUPS) {
-                        if (s.startsWith(group) || s.endsWith(group)) {
-                            find = true;
-                            values.add(s);
-                            break;
-                        }
-                    }
+                    values.add(s + CLUSTER);
+                } else if (AlarmGroupMatch.allowsFuzzy(s)
+                        && AlarmGroupMatch.firstFuzzyKnown(s, ALL_GROUPS) != null) {
+                    // Digit-gated fuzzy (e.g. project1pm); keep raw token for ops log parsing.
+                    find = true;
+                    values.add(s);
                 }
             }
             if (find) {

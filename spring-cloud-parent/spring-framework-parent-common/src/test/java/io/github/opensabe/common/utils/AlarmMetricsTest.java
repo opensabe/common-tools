@@ -37,12 +37,14 @@ class AlarmMetricsTest {
         registry = new SimpleMeterRegistry();
         AlarmMetrics.setMeterRegistry(registry);
         AlarmUtil.CLUSTER = "";
+        AlarmUtil.setKeywordTagMode(AlarmUtil.KeywordTagMode.DISABLED);
     }
 
     @AfterEach
     void tearDown() {
         AlarmMetrics.clearMeterRegistry();
         AlarmUtil.CLUSTER = "";
+        AlarmUtil.setKeywordTagMode(AlarmUtil.KeywordTagMode.DISABLED);
     }
 
     @Test
@@ -59,6 +61,15 @@ class AlarmMetricsTest {
     void normalizeKeywordTruncatesToMaxLength() {
         String longPrefix = "a".repeat(80) + ": rest";
         assertThat(AlarmMetrics.normalizeKeyword(longPrefix)).hasSize(64);
+    }
+
+    @Test
+    void resolveKeywordDefaultsToNaAndOptInUsesTemplate() {
+        assertThat(AlarmMetrics.resolveKeyword("DemoService-check: boom")).isEqualTo(AlarmMetrics.KEYWORD_DISABLED);
+        AlarmUtil.setKeywordTagMode(AlarmUtil.KeywordTagMode.TEMPLATE);
+        assertThat(AlarmMetrics.resolveKeyword("DemoService-check: boom")).isEqualTo("demoservice-check");
+        String longPrefix = "a".repeat(80) + ": rest";
+        assertThat(AlarmMetrics.resolveKeyword(longPrefix)).hasSize(64);
     }
 
     @Test
@@ -80,27 +91,49 @@ class AlarmMetricsTest {
     }
 
     @Test
-    void fatalIncrementsPerGroupWithTags() {
+    void boundGroupTagRejectsAlphabeticFalsePositives() {
+        assertThat(AlarmMetrics.boundGroupTag("imageupload")).isEqualTo(AlarmMetrics.GROUP_OTHER);
+        assertThat(AlarmMetrics.boundGroupTag("award")).isEqualTo(AlarmMetrics.GROUP_OTHER);
+        assertThat(AlarmMetrics.boundGroupTag("upload")).isEqualTo(AlarmMetrics.GROUP_OTHER);
+        assertThat(AlarmMetrics.boundGroupTag("failed")).isEqualTo(AlarmMetrics.GROUP_OTHER);
+    }
+
+    @Test
+    void fatalIncrementsPerGroupWithDisabledKeyword() {
         AlarmUtil.fatal("DemoService-check: boom {}", Set.of("rd", "op"), true, "x");
 
+        assertThat(counter("rd", "fatal", "true", AlarmMetrics.KEYWORD_DISABLED).count()).isEqualTo(1.0);
+        assertThat(counter("op", "fatal", "true", AlarmMetrics.KEYWORD_DISABLED).count()).isEqualTo(1.0);
+        assertThat(findCounter("none", "fatal", "true", AlarmMetrics.KEYWORD_DISABLED)).isNull();
+    }
+
+    @Test
+    void fatalWithTemplateKeywordMode() {
+        AlarmUtil.setKeywordTagMode(AlarmUtil.KeywordTagMode.TEMPLATE);
+        AlarmUtil.fatal("DemoService-check: boom {}", Set.of("rd"), true, "x");
         assertThat(counter("rd", "fatal", "true", "demoservice-check").count()).isEqualTo(1.0);
-        assertThat(counter("op", "fatal", "true", "demoservice-check").count()).isEqualTo(1.0);
-        assertThat(findCounter("none", "fatal", "true", "demoservice-check")).isNull();
     }
 
     @Test
     void fatalWithoutGroupsUsesNone() {
         AlarmUtil.fatal("PlainAlarm without brackets");
 
-        assertThat(counter("none", "fatal", "false", "plainalarmwithoutbrackets").count()).isEqualTo(1.0);
+        assertThat(counter("none", "fatal", "false", AlarmMetrics.KEYWORD_DISABLED).count()).isEqualTo(1.0);
+    }
+
+    @Test
+    void imageUploadBracketDoesNotMapToAd() {
+        AlarmUtil.fatal("[ImageUpload] boom");
+        assertThat(counter("none", "fatal", "false", AlarmMetrics.KEYWORD_DISABLED).count()).isEqualTo(1.0);
+        assertThat(findCounter("ad", "fatal", "false", AlarmMetrics.KEYWORD_DISABLED)).isNull();
     }
 
     @Test
     void accumulatedUsesAccumulatedType() {
         AlarmUtil.errorAccumulatedFatal(0, 1, TimeUnit.MINUTES, "ThrottleSvc-run: overflow");
 
-        assertThat(counter("none", "accumulated", "false", "alarmthreshold").count()).isEqualTo(1.0);
-        assertThat(findCounter("none", "fatal", "false", "alarmthreshold")).isNull();
+        assertThat(counter("none", "accumulated", "false", AlarmMetrics.KEYWORD_DISABLED).count()).isEqualTo(1.0);
+        assertThat(findCounter("none", "fatal", "false", AlarmMetrics.KEYWORD_DISABLED)).isNull();
     }
 
     private Counter counter(String group, String type, String unique, String keyword) {
